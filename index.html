@@ -72,7 +72,7 @@ label.choice .person{font-size:clamp(18px,5.4vw,24px)}
 .crest + .focusName{position:relative;z-index:1;text-shadow:0 2px 5px #080b11,0 0 14px #080b11}
 .outcome strong{font-size:clamp(42px,12vw,65px);line-height:1.2}
 .outcome.perfect strong{color:#ffe18b;text-shadow:0 0 22px #ffab4055;font-size:clamp(48px,14vw,76px)}
-#stopMusic[hidden]{display:none}
+#retryVoice[hidden],#stopMusic[hidden]{display:none}
 </style>
 </head>
 <body><main id="app"></main>
@@ -461,15 +461,16 @@ function endingPlan(){
 function stopMusic(){
  const f=finale;finale=null;
  if(f){
-  clearTimeout(f.timer);clearTimeout(f.watch);
+  clearTimeout(f.timer);clearTimeout(f.watch);clearTimeout(f.gap);clearTimeout(f.prepare);
   for(const node of f.nodes){try{node.source.stop()}catch{}}
  }
+ const retry=document.getElementById('retryVoice');if(retry)retry.hidden=true;
  const btn=document.getElementById('stopMusic');if(btn)btn.hidden=true
 }
 function outcomeAudio(){
  if(G.announced)return;
  G.announced=true;cancelBird();
- try{effects.forEach(a=>a.pause());speechSynthesis.cancel()}catch{}
+ try{effects.forEach(a=>a.pause());if(speechSynthesis.speaking||speechSynthesis.pending)speechSynthesis.cancel()}catch{}
  const plan=endingPlan();
  const f=finale={nodes:[],loud:false};
  const active=()=>finale===f&&G.screen==='end';
@@ -485,27 +486,60 @@ function outcomeAudio(){
   Promise.all([mixer.state==='running'?null:mixer.resume(),bufferFor(plan.music),bufferFor(plan.fx)]).then(([,music,fx])=>{
    if(!active())return;
    if(mixer.state!=='running')throw Error();
-   f.fx=fx;f.bg=startClip(music,.13,true);f.nodes.push(f.bg);
-   if(f.loud)rise()
+   f.fx=fx;f.bg=startClip(music,.065,true);f.nodes.push(f.bg);
+   if(f.loud)rise();else narrate()
   }).catch(()=>{f.loading=false;retry()})
  }
  function rise(){
   if(!active()||!f.bg||f.raised)return;
   f.raised=true;
   const now=mixer.currentTime,g=f.bg.gain;
-  g.setValueAtTime(.13,now);g.linearRampToValueAtTime(.45,now+.35);
+  g.setValueAtTime(.065,now);g.linearRampToValueAtTime(.45,now+.35);
   g.linearRampToValueAtTime(.9,now+f.fx.duration);
   g.setValueAtTime(.9,now+57);g.linearRampToValueAtTime(0,now+60);
   f.nodes.push(startClip(f.fx,.85));
   f.timer=setTimeout(()=>{if(active())stopMusic()},60000)
  }
- function after(){if(!active()||f.loud)return;clearTimeout(f.watch);f.loud=true;rise()}
- unlockAudio();play();
- try{
-  const msg=new SpeechSynthesisUtterance(plan.line);msg.lang='ja-JP';msg.rate=.98;
-  msg.onend=msg.onerror=after;f.watch=setTimeout(after,23000);
-  speechSynthesis.speak(msg)
- }catch{after()}
+ const retryVoice=document.getElementById('retryVoice');
+ function narrate(){
+  if(!active()||f.started)return;
+  f.started=true;clearTimeout(f.prepare);
+  if(retryVoice)retryVoice.hidden=true;
+  function failed(){
+   if(!active()||f.finished)return;
+   clearTimeout(f.watch);
+   if(retryVoice){
+    retryVoice.hidden=false;
+    retryVoice.onclick=()=>{
+     if(!active()||f.finished)return;
+     if(f.msg)f.msg.onend=f.msg.onerror=null;
+     try{speechSynthesis.cancel()}catch{}
+     f.started=false;narrate()
+    }
+   }
+  }
+  try{
+   const msg=f.msg=new SpeechSynthesisUtterance(plan.line);
+   msg.lang='ja-JP';msg.rate=.98;msg.volume=1;
+   msg.onerror=failed;
+   msg.onend=()=>{
+    if(!active()||f.finished||msg!==f.msg)return;
+    f.finished=true;clearTimeout(f.watch);
+    if(retryVoice)retryVoice.hidden=true;
+    function afterSilence(){
+     if(!active())return;
+     if(speechSynthesis.speaking||speechSynthesis.pending){
+      f.gap=setTimeout(afterSilence,150);return
+     }
+     f.loud=true;rise()
+    }
+    f.gap=setTimeout(afterSilence,650)
+   };
+   f.watch=setTimeout(failed,23000);
+   speechSynthesis.speak(msg)
+  }catch{failed()}
+ }
+ unlockAudio();f.prepare=setTimeout(narrate,750);play()
 }
 
 const optionsJP={seer:true,knight:true,madman:false};
@@ -743,7 +777,7 @@ function expulsion(){
   audio.play().catch(announce)
  }catch{announce()}
 }
-function end(){settle();app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("ゲーム終了")}<div class="role">🏁</div><h2 class="outcome ${perfectWin()?'perfect':''}">${win().split('の')[0]}の<br><strong>${perfectWin()?'完全勝利':'勝利'}！</strong></h2><button id="stopMusic" class="btn dark" onclick="stopMusic()">音楽を止める</button><div class="card"><b>最終結果</b>${G.ps.map(p=>`<p>${personName(p.name)}：${roleNameJP[G.roles[p.id]]}${G.dead.includes(p.id)?"（死亡）":"（生存）"}${!debugMode&&G.scoring?`<br><b>${signed(G.changes[p.id])} pt ／ 累計 ${signed(totals[p.name])} pt</b>`:""}</p>`).join("")}</div><button class="btn" onclick="stopMusic();location.reload()">${debugMode?"デバッグを終了":"最初からやり直す"}</button></div></section>`}
+function end(){settle();app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("ゲーム終了")}<div class="role">🏁</div><h2 class="outcome ${perfectWin()?'perfect':''}">${win().split('の')[0]}の<br><strong>${perfectWin()?'完全勝利':'勝利'}！</strong></h2><button id="retryVoice" class="btn" hidden>勝敗の音声を再生</button><button id="stopMusic" class="btn dark" onclick="stopMusic()">音楽を止める</button><div class="card"><b>最終結果</b>${G.ps.map(p=>`<p>${personName(p.name)}：${roleNameJP[G.roles[p.id]]}${G.dead.includes(p.id)?"（死亡）":"（生存）"}${!debugMode&&G.scoring?`<br><b>${signed(G.changes[p.id])} pt ／ 累計 ${signed(totals[p.name])} pt</b>`:""}</p>`).join("")}</div><button class="btn" onclick="stopMusic();location.reload()">${debugMode?"デバッグを終了":"最初からやり直す"}</button></div></section>`}
 bootGame();
 </script>
 </body>
