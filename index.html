@@ -199,7 +199,7 @@ function closeReview(e){
 }
 function openReview(){
  const d=document.getElementById('reviewBody'),dialog=document.getElementById('review');
- d.innerHTML=`<h2 id="reviewTitle">参加者ではありませんか？</h2><p>この先は全員の役職が表示されます。参加者は画面を閉じてください。</p><button class="btn" onclick="closeReview(event)">戻る</button><button class="btn dark" onclick="showReview()">はい、参加者ではありません</button>`;
+ d.innerHTML=`<h2 id="reviewTitle">参加者ではありませんか？</h2><p>この先は全員の役職が表示されます。参加者は画面を閉じてください。</p><button class="btn dark" onclick="showReview()">はい、参加者ではありません</button>`;
  dialog.onclose=()=>{if(!dialog.open)d.replaceChildren()};dialog.showModal();d.scrollTop=0
 }
 function showReview(){
