@@ -418,7 +418,7 @@ function cancelBird(){
  if(old.source){old.source.onended=null;try{old.source.stop()}catch{}}
  if(old.audio){old.audio.onended=old.audio.onerror=null;old.audio.pause()}
 }
-function crow(announce){
+function crow(announce,first=false){
  cancelBird();
  const task=rooster={};
  const active=()=>rooster===task&&G.screen==='morning';
@@ -434,6 +434,7 @@ function crow(announce){
  function retry(){
   if(!active())return;
   cancelBird();
+  if(first){announce();return}
   const btn=document.createElement('button');btn.className='btn';btn.textContent='朝の音を再生';
   btn.onclick=()=>{btn.remove();unlockAudio();crow(announce)};
   app.querySelector('.wrap')?.prepend(btn)
@@ -633,7 +634,8 @@ function playCue(i){
 }
 let morningVoice=null;
 function dawn(){
- const peacefulStart=!G.firstNightAttack&&['wolfMeeting','firstNightReady'].includes(G.screen);
+ const first=['wolfMeeting','firstNightReady'].includes(G.screen);
+ const peacefulStart=first&&!G.firstNightAttack;
  G.peacefulStart=peacefulStart;resolveAttack();G.screen='morning';render();
  const victim=G.nightKill!=null&&G.nightKill!==G.guard?G.ps[G.nightKill]:null;
  const news=victim?'昨夜、'+victim.name+'さんが人狼の犠牲になりました。':
@@ -648,7 +650,7 @@ function dawn(){
    speechSynthesis.speak(msg)
   }catch{}
  }
- crow(announce)
+ crow(announce,first)
 }
 function beginNight(){
  G.screen='nightHandoff';render();
@@ -697,12 +699,25 @@ function wolfMeeting(){
   if(!active())return;
   const ms=G.meetingEnd-Date.now();
   if(ms<=0){
-   const closing='人狼は顔を伏せてください。……皆さん、顔を上げてください。';
-   panel.innerHTML='<p>'+closing+'</p><button class="btn" id="meetingDone">案内を終える</button>';
-   panel.querySelector('button').onclick=()=>{if(meetingVoice){meetingVoice=null;speechSynthesis.cancel()}finish()};
-   speak('人狼は顔を伏せてください。',()=>{
-    setTimeout(()=>{if(active())speak('皆さん、顔を上げてください。',finish,finish)},750)
-   },()=>{});return
+   function closingLine(text,next){
+    if(!active())return;
+    panel.textContent=text;
+    let done=false;
+    const advance=()=>{
+     if(done||!active())return;
+     done=true;clearTimeout(limit);next()
+    };
+    const limit=setTimeout(()=>{
+     if(!active()||done)return;
+     meetingVoice=null;
+     try{speechSynthesis.cancel()}catch{}
+     advance()
+    },6000);
+    speak(text,advance,()=>setTimeout(advance,2200))
+   }
+   closingLine('人狼は顔を伏せてください。',()=>{
+    setTimeout(()=>closingLine('皆さん、顔を上げてください。',finish),750)
+   });return
   }
   panel.innerHTML='<div style="font-size:72px;font-weight:800;font-variant-numeric:tabular-nums">'+Math.ceil(ms/1000)+'秒</div>';
   setTimeout(tick,Math.min(150,ms))
@@ -720,7 +735,7 @@ function wolfMeeting(){
  panel.querySelector('button').onclick=fallback;
  speak(guide,begin,fallback)
 }
-function firstNightReady(){app.innerHTML=`<section class="screen center"><div class="wrap"><div class="role">🌙</div><h2>全員の確認が終わりました</h2><p>役職と初日の行動は記録されています。</p><button class="btn" onclick="dawn()">朝を迎える</button></div></section>`}
+function firstNightReady(){dawn()}
 function nightIntro(){G.nightOrder=alive().map(p=>p.id);G.nightTurn=0;G.nightKill=null;G.attackPicks={};G.draftTarget=null;G.confident=false;G.seer=null;G.guard=null;app.innerHTML=`<section class="screen center"><div class="wrap"><div class="role">🌙</div><h2>夜の行動を始めてください</h2><p>今夜の順番：${alive().map(p=>personName(p.name)).join(" → ")}</p><div class="notice">役職に関係なく全員に順番が来ます。</div><button class="btn" onclick="beginNight()">夜の行動を始める</button></div></section>`}
 function dummyTurn(p){
  app.innerHTML=`<section class="screen"><div class="wrap">${headerJP("夜の個人画面")}<h2>空欄を1つ押してください</h2><p>役職を隠すための操作です。どれを押してもゲームに影響しません。</p><div class="player-list">${alive().filter(x=>x.id!==p.id).map((_,i)=>`<button class="player" style="min-height:54px" aria-label="空欄 ${i+1}" onclick="G.screen='nightFinish';render()"></button>`).join('')}</div></div></section>`
