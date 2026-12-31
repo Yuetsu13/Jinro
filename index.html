@@ -486,7 +486,7 @@ function dawn(){
  resolveAttack();G.screen='morning';render();
  const victim=G.nightKill!=null&&G.nightKill!==G.guard?G.ps[G.nightKill]:null;
  const news=victim?'昨夜、'+victim.name+'さんが人狼の犠牲になりました。':
-  peacefulStart?'皆さん、顔を上げてください。':'昨夜は誰も犠牲になりませんでした。';
+  peacefulStart?'':'昨夜は誰も犠牲になりませんでした。';
  const line='朝になりました。'+news+(win()?'':'それでは、皆さんで話し合いを始めてください。');
  function announce(){
   if(G.screen!=='morning')return;
