@@ -72,7 +72,7 @@ label.choice .person{font-size:clamp(18px,5.4vw,24px)}
 .crest + .focusName{position:relative;z-index:1;text-shadow:0 2px 5px #080b11,0 0 14px #080b11}
 .outcome strong{font-size:clamp(42px,12vw,65px);line-height:1.2}
 .outcome.perfect strong{color:#ffe18b;text-shadow:0 0 22px #ffab4055;font-size:clamp(48px,14vw,76px)}
-#retryVoice[hidden],#stopMusic[hidden]{display:none}
+#birdRetry[hidden],#skipEnding[hidden],#retryVoice[hidden],#stopMusic[hidden]{display:none}
 </style>
 </head>
 <body><main id="app"></main>
@@ -274,7 +274,7 @@ let pendingGame=null,storageFailed=false;
 let debugMode=false,normalState=null;
 function exitDebug(){
  if(!debugMode||!normalState)return;
- const previous=normalState;
+ const previous=normalState;sceneNumber++;audioScreen=null;
  debugMode=false;normalState=null;
  document.getElementById('debugFlag').hidden=true;
  for(const key of Object.keys(G))delete G[key];
@@ -340,9 +340,21 @@ function resumeGame(){
  if(id!=null&&!confirm(saved.ps[id].name+'さんですか？ 本人だけが画面を見てください。'))return;
  Object.assign(G,saved);pendingGame=null;render()
 }
+let audioScreen=null,sceneNumber=0;
+function silenceScene(){
+ sceneNumber++;
+ meetingVoice=morningVoice=votingVoice=null;
+ cancelBird();
+ effects.forEach(a=>{a.onended=a.onerror=null;a.pause()});
+ try{speechSynthesis.cancel()}catch{}
+}
 function render(){
  if(G.screen==='revealFinish'||G.screen==='firstDummy')return nextReveal();
  if(G.screen==='nightFinish'){G.privatePlayer=null;G.nightTurn++;G.screen='nightHandoff'}
+ if(audioScreen!==G.screen){
+  if(['wolfMeeting','morning','vote','expulsion','nightHandoff'].includes(audioScreen))silenceScene();
+  audioScreen=G.screen
+ }
  drawGame();storeGame();document.getElementById("leave").hidden=debugMode||G.screen==="setup"||!!G.settled;if(G.screen==="end")outcomeAudio()
 }
 function drawGame(){if(G.screen!=='vote'&&votingVoice){try{speechSynthesis.cancel()}catch{}votingVoice=null}document.getElementById('rules').hidden=document.getElementById('observer').hidden=G.screen==='setup';({setup,revealIntro,revealGate,reveal,revealWolf,revealSeer,revealSeerResult,wolfMeeting,firstNightReady,nightIntro,nightHandoff,nightGate,nightAction,nightSeerResult,morning,vote,expulsion,end}[G.screen]||setup)()}
@@ -441,7 +453,7 @@ function cancelBird(){
  if(old.source){old.source.onended=null;try{old.source.stop()}catch{}}
  if(old.audio){old.audio.onended=old.audio.onerror=null;old.audio.pause()}
 }
-function crow(announce,first=false){
+function crow(announce,first=false,direct=false){
  cancelBird();
  const task=rooster={};
  const active=()=>rooster===task&&G.screen==='morning';
@@ -457,13 +469,20 @@ function crow(announce,first=false){
  function retry(){
   if(!active())return;
   cancelBird();
-  if(first){announce();return}
+  if(first)announce();
+  if(document.getElementById('birdRetry'))return
   const btn=document.createElement('button');btn.className='btn';btn.textContent='朝の音を再生';
-  btn.onclick=()=>{btn.remove();unlockAudio();crow(announce)};
+  btn.onclick=()=>{btn.remove();silenceScene();unlockAudio();crow(announce,first,true)};
   app.querySelector('.wrap')?.prepend(btn)
  }
- task.watch=setTimeout(retry,5800);
- if(!mixer)return fallback();
+ task.watch=setTimeout(()=>{
+  if(!active())return;
+  if(task.source&&!task.audio){
+   task.source.onended=null;try{task.source.stop()}catch{}
+   task.watch=setTimeout(retry,4800);fallback()
+  }else retry()
+ },4800);
+ if(!mixer||direct)return fallback();
  Promise.all([mixer.state==='running'?null:mixer.resume(),bufferFor(0)]).then(([,buf])=>{
   if(!active()||task.audio)return;
   if(mixer.state!=='running')return fallback();
@@ -489,7 +508,7 @@ function stopMusic(){
   if(f.media){f.media.onended=f.media.onerror=null;f.media.pause()}
   if(f.source){try{f.source.stop()}catch{}}
  }
- for(const id of ['stopMusic','retryVoice']){
+ for(const id of ['stopMusic','retryVoice','skipEnding']){
   const btn=document.getElementById(id);if(btn)btn.hidden=true
  }
 }
@@ -501,6 +520,13 @@ function outcomeAudio(){
  const active=()=>finale===f&&G.screen==='end';
  const button=document.getElementById('stopMusic');
  const manual=document.getElementById('retryVoice');
+ const skip=document.getElementById('skipEnding');
+ skip.onclick=()=>{
+  if(!active()||f.done)return;
+  if(f.msg)f.msg.onend=f.msg.onerror=null;
+  try{speechSynthesis.cancel()}catch{}
+  finished()
+ };
  function started(){
   if(!active()||f.playing)return;
   f.playing=true;clearTimeout(f.timeout);clearTimeout(f.verify);
@@ -560,7 +586,7 @@ function outcomeAudio(){
  }
  function finished(){
   if(!active()||f.done)return;
-  f.done=true;clearTimeout(f.watch);
+  f.done=true;skip.hidden=true;clearTimeout(f.watch);
   f.gap=setTimeout(()=>playMedia(),550)
  }
  function watchdog(){
@@ -568,6 +594,7 @@ function outcomeAudio(){
   if(speechSynthesis.speaking&&!f.extra){
    f.extra=true;f.watch=setTimeout(watchdog,6000);return
   }
+  try{speechSynthesis.cancel()}catch{}
   finished()
  }
  unlockAudio();
@@ -657,18 +684,9 @@ const soundClips=[
 let effects=[],votingVoice=null;
 function effect(i){return effects[i]||(effects[i]=new Audio('data:audio/mpeg;base64,'+soundClips[i]))}
 function primeDawn(){unlockAudio()}
-function playCue(i){
- try{if(votingVoice){speechSynthesis.cancel();votingVoice=null}
- effects.forEach(a=>a.pause());const a=effect(i);a.muted=false;a.currentTime=0;a.play().catch(()=>{
-  if(i!==0||G.screen!=='morning')return;
-  const btn=document.createElement('button');btn.className='btn dark';btn.textContent='朝の音を再生';
-  btn.onclick=()=>{btn.remove();playCue(0)};
-  app.querySelector('.wrap')?.append(btn)
- })
- }catch{}
-}
 let morningVoice=null;
 function dawn(){
+ const afterMeeting=G.screen==='wolfMeeting';
  const first=['wolfMeeting','firstNightReady'].includes(G.screen);
  const peacefulStart=first&&!G.firstNightAttack;
  G.peacefulStart=peacefulStart;resolveAttack();G.screen='morning';render();
@@ -685,12 +703,22 @@ function dawn(){
    speechSynthesis.speak(msg)
   }catch{}
  }
- crow(announce,first)
+ const scene=sceneNumber;
+ const replay=document.getElementById('birdRetry');
+ if(replay)replay.hidden=false;
+ if(replay)replay.onclick=()=>{
+  if(G.screen!=='morning')return;
+  silenceScene();unlockAudio();crow(announce,first,true)
+ };
+ function startBird(){
+  if(G.screen==='morning'&&sceneNumber===scene)crow(announce,first)
+ }
+ if(afterMeeting)setTimeout(startBird,650);else startBird()
 }
 function beginNight(){
  G.screen='nightHandoff';render();
  function announce(){
-  if(!['nightHandoff','nightGate'].includes(G.screen)||G.nightTurn!==0)return;
+  if(G.screen!=='nightHandoff'||G.nightTurn!==0)return;
   try{
    const msg=new SpeechSynthesisUtterance('夜になりました。順番に夜の行動を始めてください。');
    msg.lang='ja-JP';speechSynthesis.speak(msg)
@@ -699,7 +727,9 @@ function beginNight(){
  try{
   const night=effect(1);
   night.onended=night.onerror=()=>{night.onended=night.onerror=null;announce()};
-  playCue(1)
+  const scene=sceneNumber;
+  effects.forEach(a=>a.pause());night.currentTime=0;
+  night.play().catch(()=>{if(scene===sceneNumber&&night.onerror)night.onerror()})
  }catch{announce()}
 }
 function voteCue(){
@@ -736,7 +766,8 @@ function wolfMeeting(){
   if(ms<=0){
    function closingLine(text,next){
     if(!active())return;
-    panel.textContent=text;
+    panel.innerHTML='<p>'+text+'</p><button class="btn dark">朝へ進む</button>';
+    panel.querySelector('button').onclick=()=>{if(active())finish()};
     let done=false;
     const advance=()=>{
      if(done||!active())return;
@@ -766,8 +797,7 @@ function wolfMeeting(){
   panel.innerHTML='<p>'+guide+'</p><button class="btn">10秒の相談を始める</button>';
   panel.querySelector('button').onclick=()=>{if(meetingVoice){meetingVoice=null;speechSynthesis.cancel()}begin()}
  }
- panel.innerHTML='<p>'+guide+'</p><button class="btn dark">音声が聞こえない場合</button>';
- panel.querySelector('button').onclick=fallback;
+ fallback();
  speak(guide,begin,fallback)
 }
 function firstNightReady(){dawn()}
@@ -787,27 +817,28 @@ function morning(){G.lastGuard=G.guard;
  const targets=G.nightKill==null?[]:[G.nightKill];
  const fallen=targets.filter(id=>id!==G.guard);
  for(const id of fallen)if(!G.dead.includes(id))G.dead.push(id);
- const result=win(),name=fallen.map(id=>G.ps[id].name).join('さんと');app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("朝")}<div class="role">☀️</div><h2>${name?bigName(name)+'<span class="instruction">昨夜、人狼の犠牲になりました</span>':G.peacefulStart?"最初の朝です":"昨夜は誰も犠牲になりませんでした"}</h2>${targets.includes(G.guard)?`<div class="notice">騎士が襲撃先を守りました。</div>`:""}${result?`<div class="notice big">${resultTitle()}</div>`:""}${result?`<button class="btn" onclick="G.screen='end';render()">結果を見る</button>`:`<h2>みんなで話し合ってください</h2><button class="btn" style="margin-top:7vh" onclick="G.screen='vote';render();voteCue()">議論を終える</button>`}</div></section>`}
+ const result=win(),name=fallen.map(id=>G.ps[id].name).join('さんと');app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("朝")}<div class="role">☀️</div><h2>${name?bigName(name)+'<span class="instruction">昨夜、人狼の犠牲になりました</span>':G.peacefulStart?"最初の朝です":"昨夜は誰も犠牲になりませんでした"}</h2>${targets.includes(G.guard)?`<div class="notice">騎士が襲撃先を守りました。</div>`:""}${result?`<div class="notice big">${resultTitle()}</div>`:""}${result?`<button class="btn" onclick="G.screen='end';render()">結果を見る</button>`:`<h2>みんなで話し合ってください</h2><button class="btn" style="margin-top:7vh" onclick="G.screen='vote';render();voteCue()">議論を終える</button>`}<button class="btn dark" id="birdRetry" hidden>朝の音を再生</button></div></section>`}
 function vote(){let choices=alive();app.innerHTML=`<section class="screen"><div class="wrap">${headerJP("昼")}<h2>追放する人を選ぶ</h2><p>今日、村から追放する人を一人選んでください。</p><div class="player-list">${choices.map(p=>`<button class="player ${G.vote===p.id?"selected":""}" onclick="G.vote=${p.id};render()">${personName(p.name)}</button>`).join("")}</div>${G.vote!=null?`<button class="btn" onclick="executeVote()">この人を追放する</button>`:""}<button class="btn dark" onclick="G.vote=null;G.screen='nightIntro';render()">追放をスキップ</button></div></section>`}
 function executeVote(){
  if(G.screen!=='vote'||G.vote==null)return;
  G.screen='expulsion';render()
 }
 function expulsion(){
- const game=G,target=G.vote;
- app.innerHTML='<section class="screen center"><div class="wrap">'+bigName(G.ps[target].name)+'<span class="instruction">村から追放されました</span></div></section>';
+ const game=G,target=G.vote,scene=sceneNumber;
+ app.innerHTML='<section class="screen center"><div class="wrap">'+bigName(G.ps[target].name)+'<span class="instruction">村から追放されました</span><button class="btn" id="advanceExile">次へ進む</button></div></section>';
+ document.getElementById('advanceExile').onclick=()=>finish();
  let audio,done=false,spoken=false;
  let timer=setTimeout(announce,3500);
  function announce(){
   if(spoken||done)return;
   spoken=true;clearTimeout(timer);
   if(audio&&audio.onended===announce){audio.onended=audio.onerror=null;audio.pause()}
-  if(game!==G||G.screen!=='expulsion'||G.vote!==target)return;
+  if(scene!==sceneNumber||game!==G||G.screen!=='expulsion'||G.vote!==target)return;
   try{
    const msg=new SpeechSynthesisUtterance('投票の結果、'+G.ps[target].name+'さんが村から追放されました。');
    msg.lang='ja-JP';msg.rate=0.98;
    msg.onend=msg.onerror=finish;
-   timer=setTimeout(()=>{if(!done&&G.screen==='expulsion'){finish()}},9000);
+   timer=setTimeout(()=>{if(!done&&G.screen==='expulsion'&&scene===sceneNumber){finish()}},9000);
    speechSynthesis.speak(msg)
   }catch{finish()}
  }
@@ -815,7 +846,7 @@ function expulsion(){
   if(done)return;
   done=true;clearTimeout(timer);
 
-  if(game!==G||G.screen!=='expulsion'||G.vote!==target)return;
+  if(scene!==sceneNumber||game!==G||G.screen!=='expulsion'||G.vote!==target)return;
   G.dead.push(target);G.vote=null;
   if(win())G.screen='end';
   else{G.nightKill=null;G.seer=null;G.guard=null;G.screen='nightIntro'}
@@ -827,7 +858,7 @@ function expulsion(){
   audio.play().catch(announce)
  }catch{announce()}
 }
-function end(){settle();app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("ゲーム終了")}<div class="role">🏁</div><h2 class="outcome ${perfectWin()?'perfect':''}">${win().split('の')[0]}の<br><strong>${perfectWin()?'完全勝利':'勝利'}！</strong></h2><button id="retryVoice" class="btn" hidden>音が出ない場合はタップ</button><button id="stopMusic" class="btn dark" onclick="stopMusic()">音楽を止める</button><div class="card"><b>最終結果</b>${G.ps.map(p=>`<p>${personName(p.name)}：${roleNameJP[G.roles[p.id]]}${G.dead.includes(p.id)?"（死亡）":"（生存）"}${!debugMode&&G.scoring?`<br><b>${signed(G.changes[p.id])} pt ／ 累計 ${signed(totals[p.name])} pt</b>`:""}</p>`).join("")}</div><button class="btn" onclick="if(debugMode)exitDebug();else{stopMusic();location.reload()}">${debugMode?"デバッグを終了":"最初からやり直す"}</button></div></section>`}
+function end(){settle();app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("ゲーム終了")}<div class="role">🏁</div><h2 class="outcome ${perfectWin()?'perfect':''}">${win().split('の')[0]}の<br><strong>${perfectWin()?'完全勝利':'勝利'}！</strong></h2><button id="skipEnding" class="btn dark">音声を飛ばして音楽へ</button><button id="retryVoice" class="btn" hidden>音が出ない場合はタップ</button><button id="stopMusic" class="btn dark" onclick="stopMusic()">音楽を止める</button><div class="card"><b>最終結果</b>${G.ps.map(p=>`<p>${personName(p.name)}：${roleNameJP[G.roles[p.id]]}${G.dead.includes(p.id)?"（死亡）":"（生存）"}${!debugMode&&G.scoring?`<br><b>${signed(G.changes[p.id])} pt ／ 累計 ${signed(totals[p.name])} pt</b>`:""}</p>`).join("")}</div><button class="btn" onclick="if(debugMode)exitDebug();else{stopMusic();silenceScene();location.reload()}">${debugMode?"デバッグを終了":"最初からやり直す"}</button></div></section>`}
 bootGame();
 </script>
 </body>
