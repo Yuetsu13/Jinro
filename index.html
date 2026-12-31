@@ -36,14 +36,18 @@ p{color:#aeb3bd;line-height:1.6}
 .name-input{width:100%;border:1px solid #303641;background:#191c23;color:#fff;border-radius:14px;padding:14px 15px;outline:none}.name-input:focus{border-color:#f4f5f7}.spacer{flex:1}
 #observer{position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));border:1px solid #59606d;border-radius:24px;background:#242933;color:white;padding:9px 13px;font-size:14px}
 body:has(#observer:not([hidden])) .screen{padding-bottom:78px}
-#review{background:#181b22;color:white;border:1px solid #424959;border-radius:18px;width:min(92%,410px);max-height:80dvh;padding:20px;overflow:auto}
+#review{background:#181b22;color:white;border:1px solid #424959;border-radius:18px;width:min(92%,410px);max-height:84vh;max-height:84dvh;padding:0;overflow:hidden}
+#review[open]{display:flex;flex-direction:column}
+#review form{flex:none;padding:10px 16px;border-bottom:1px solid #424959}
+#review form button{margin:0}
+#reviewBody{overflow-y:auto;min-height:0;padding:16px;overscroll-behavior:contain}
 #review::backdrop{background:#070911ef}
 #review p{margin:6px 0}
 </style>
 </head>
 <body><main id="app"></main>
 <button hidden id="observer" onclick="openReview()">設定</button>
-<dialog id="review" aria-labelledby="reviewTitle"></dialog><script>
+<dialog id="review" aria-labelledby="reviewTitle"><form method="dialog"><button class="btn" type="submit" onclick="closeReview(event)">ゲームに戻る</button></form><div id="reviewBody"></div></dialog><script>
 const app=document.getElementById("app");
 const G={screen:"setup",players:5,wolves:1,ps:[],roles:{},dead:[],nightKill:null,firstKill:null,wolfStep:0,seer:null,guard:null,vote:null,reveal:0};
 
@@ -189,13 +193,17 @@ function resolveAttack(){
 }
 const roleNameJP={wolf:"人狼",seer:"占い師",knight:"騎士",madman:"狂人",villager:"村人"};
 function headerJP(t){return `<div class="top"><span class="badge">${G.players}人・人狼${G.wolves}人</span><span class="badge">${t}</span></div>`}
+function closeReview(e){
+ const dialog=document.getElementById('review');
+ if(dialog.open){dialog.close();e.preventDefault()}
+}
 function openReview(){
- const d=document.getElementById('review');
- d.innerHTML=`<h2 id="reviewTitle">参加者ではありませんか？</h2><p>この先は全員の役職が表示されます。参加者は画面を閉じてください。</p><button class="btn" onclick="this.closest('dialog').close()">戻る</button><button class="btn dark" onclick="showReview()">はい、参加者ではありません</button>`;
- d.onclose=()=>d.replaceChildren();d.showModal()
+ const d=document.getElementById('reviewBody'),dialog=document.getElementById('review');
+ d.innerHTML=`<h2 id="reviewTitle">参加者ではありませんか？</h2><p>この先は全員の役職が表示されます。参加者は画面を閉じてください。</p><button class="btn" onclick="closeReview(event)">戻る</button><button class="btn dark" onclick="showReview()">はい、参加者ではありません</button>`;
+ dialog.onclose=()=>{if(!dialog.open)d.replaceChildren()};dialog.showModal();d.scrollTop=0
 }
 function showReview(){
- const d=document.getElementById('review'),yn=v=>v?'あり':'なし';
+ const d=document.getElementById('reviewBody'),yn=v=>v?'あり':'なし';
  d.innerHTML=`<h2 id="reviewTitle">ゲーム設定</h2>
  <p>参加者 ${G.players}人・人狼 ${G.wolves}人・村人 ${Object.values(G.roles).filter(r=>r==='villager').length}人</p>
  ${Object.keys(optionsJP).map(k=>'<p>'+roleNameJP[k]+'：'+yn(optionsJP[k])+'</p>').join('')}
@@ -204,7 +212,7 @@ function showReview(){
  <p>自信の選択：${yn(G.wolves===2&&G.knowPartners)}</p>
  ${optionsJP.knight?'<p>初日の護衛：なし</p><p>自己護衛：'+yn(G.selfGuard)+' ／ 連続護衛：'+yn(G.repeatGuard)+'</p>':''}
  <div class="card"><b>役職一覧</b>${G.ps.map(p=>'<p>'+esc(p.name)+'：'+roleNameJP[G.roles[p.id]]+'</p>').join('')}</div>
- <button class="btn" onclick="this.closest('dialog').close()">閉じる</button>`;
+ <button class="btn" onclick="closeReview(event)">閉じる</button>`;
  d.scrollTop=0
 }
 function render(){document.getElementById('observer').hidden=G.screen==='setup';({setup,revealIntro,revealGate,reveal,revealWolf,revealSeer,revealSeerResult,revealFinish,firstNightReady,nightIntro,nightHandoff,nightGate,nightAction,nightSeerResult,nightFinish,morning,vote,end}[G.screen]||setup)()}
