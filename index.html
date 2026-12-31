@@ -293,7 +293,7 @@ function render(){
  if(G.timerScreen!==G.screen){G.timerScreen=G.screen;G.until=null;G.blank=null}
  drawGame();storeGame()
 }
-function drawGame(){document.getElementById('rules').hidden=document.getElementById('observer').hidden=G.screen==='setup';({setup,revealIntro,revealGate,reveal,firstDummy,revealWolf,revealSeer,revealSeerResult,revealFinish,firstNightReady,nightIntro,nightHandoff,nightGate,nightAction,nightSeerResult,nightFinish,morning,vote,end}[G.screen]||setup)()}
+function drawGame(){document.getElementById('rules').hidden=document.getElementById('observer').hidden=G.screen==='setup';({setup,revealIntro,revealGate,reveal,firstDummy,revealWolf,revealSeer,revealSeerResult,revealFinish,wolfMeeting,firstNightReady,nightIntro,nightHandoff,nightGate,nightAction,nightSeerResult,nightFinish,morning,vote,end}[G.screen]||setup)()}
 const roster=['はるこ','てつ','う','せな','さら','あきら'];
 const attending=new Set();
 const optionsJP={seer:true,knight:true,madman:false};
@@ -362,7 +362,52 @@ function showFirstSeer(){
  let p=G.ps[G.reveal],choices=G.ps.filter(x=>x.id!==p.id);app.innerHTML=`<section class="screen"><div class="wrap">${headerJP("初日の占い")}<h2>占う相手を選ぶ</h2><div class="player-list">${choices.map(x=>`<button class="player ${G.seer===x.id?"selected":""}" onclick="G.seer=${x.id};render()">${personName(x.name)}</button>`).join("")}</div>${G.seer!=null?`<button class="btn" onclick="G.screen='revealSeerResult';render()">占う</button>`:""}</div></section>`}
 function revealSeerResult(){let n=G.ps.find(p=>p.id===G.seer).name,w=G.roles[G.seer]==="wolf";G.readings[G.seer]=w?"黒":"白";app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("占い結果")}<div class="role">🔮</div><h2>${bigName(n)}</h2><div class="big ${w?"wolf":"human"}">${w?"人狼":"人狼ではない"}</div><button class="btn" onclick="G.screen='revealFinish';render()">結果を確認しました</button></div></section>`}
 function revealFinish(){let last=G.reveal>=G.ps.length-1;app.innerHTML=`<section class="screen center"><div class="wrap"><div class="role">🔒</div><h2>画面を伏せてください</h2><p>${last?"全員が見られる位置に戻してから、次へ進んでください。":handoff(G.ps[G.reveal+1].name)}</p><div class="notice">この画面には役職や選択内容は表示されていません。</div><button class="btn" onclick="nextReveal()">${last?"全員の確認を終える":"受け取りました"}</button></div></section>`}
-function nextReveal(){G.privatePlayer=null;G.reveal++;G.screen=G.reveal>=G.ps.length?"firstNightReady":"revealGate";render()}
+function nextReveal(){G.privatePlayer=null;G.reveal++;G.screen=G.reveal>=G.ps.length?(G.wolves===2&&G.knowPartners?"wolfMeeting":"firstNightReady"):"revealGate";render()}
+let meetingVoice=null;
+function wolfMeeting(){
+ const guide='それでは皆さん、目を閉じて、顔を伏せてください。人狼のお二人だけ、目を開けて顔を上げてください。これから10秒間、声を出さずに合図で相談し、どちらが占い師を名乗るか決めてください。';
+ app.innerHTML=`<section class="screen center"><div class="wrap"><h2>人狼の相談</h2><div id="meetingPanel"></div></div></section>`;
+ const panel=app.querySelector('#meetingPanel');
+ const active=()=>panel.isConnected&&G.screen==='wolfMeeting';
+ function speak(text,end,fail){
+  try{
+   const msg=new SpeechSynthesisUtterance(text);msg.lang='ja-JP';msg.rate=0.95;meetingVoice=msg;
+   msg.onend=()=>{if(active()&&meetingVoice===msg){meetingVoice=null;end()}};
+   msg.onerror=()=>{if(active()&&meetingVoice===msg){meetingVoice=null;fail()}};
+   speechSynthesis.speak(msg)
+  }catch{meetingVoice=null;fail()}
+ }
+ function finish(){
+  if(!active())return;
+  G.meetingEnd=null;G.screen='firstNightReady';render()
+ }
+ function tick(){
+  if(!active())return;
+  const ms=G.meetingEnd-Date.now();
+  if(ms<=0){
+   const closing='時間です。人狼のお二人は、目を閉じて顔を伏せてください。……それでは皆さん、顔を上げて目を開けてください。';
+   panel.innerHTML='<p>'+closing+'</p><button class="btn" id="meetingDone">案内を終える</button>';
+   panel.querySelector('button').onclick=()=>{if(meetingVoice){meetingVoice=null;speechSynthesis.cancel()}finish()};
+   speak('時間です。人狼のお二人は、目を閉じて顔を伏せてください。',()=>{
+    setTimeout(()=>{if(active())speak('それでは皆さん、顔を上げて目を開けてください。',finish,finish)},1800)
+   },()=>{});return
+  }
+  panel.innerHTML='<div style="font-size:72px;font-weight:800;font-variant-numeric:tabular-nums">'+Math.ceil(ms/1000)+'秒</div>';
+  setTimeout(tick,Math.min(150,ms))
+ }
+ function begin(){
+  if(!active())return;
+  G.meetingEnd=Date.now()+10000;storeGame();tick()
+ }
+ if(G.meetingEnd){tick();return}
+ function fallback(){
+  panel.innerHTML='<p>'+guide+'</p><button class="btn">10秒の相談を始める</button>';
+  panel.querySelector('button').onclick=()=>{if(meetingVoice){meetingVoice=null;speechSynthesis.cancel()}begin()}
+ }
+ panel.innerHTML='<p>'+guide+'</p><button class="btn dark">音声が聞こえない場合</button>';
+ panel.querySelector('button').onclick=fallback;
+ speak(guide,begin,fallback)
+}
 function firstNightReady(){app.innerHTML=`<section class="screen center"><div class="wrap"><div class="role">🌙</div><h2>全員の確認が終わりました</h2><p>役職と初日の行動は記録されています。</p><button class="btn" onclick="resolveAttack();G.screen='morning';render()">朝を迎える</button></div></section>`}
 function nightIntro(){G.nightOrder=alive().map(p=>p.id);G.nightTurn=0;G.nightKill=null;G.attackPicks={};G.draftTarget=null;G.confident=false;G.seer=null;G.guard=null;app.innerHTML=`<section class="screen center"><div class="wrap"><div class="role">🌙</div><h2>夜になりました</h2><p>今夜の順番：${alive().map(p=>personName(p.name)).join(" → ")}</p><div class="notice">役職に関係なく全員に順番が来ます。画面を伏せてから次の人に渡してください。</div><button class="btn" onclick="G.screen='nightHandoff';render()">夜の行動を始める</button></div></section>`}
 function firstDummy(){dummyTurn(G.ps[G.reveal],'revealFinish')}
