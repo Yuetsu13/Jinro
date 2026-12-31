@@ -87,11 +87,13 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 function header(t){return `<div class="top"><span class="badge">${G.players}人 · ${G.wolves}狼</span><span class="badge">${t}</span></div>`}
 function alive(){return G.ps.filter(p=>!G.dead.includes(p.id))}
 function win(){
- const w=alive().filter(p=>G.roles[p.id]=="wolf").length;
- const h=alive().filter(p=>G.roles[p.id]!="wolf").length;
- if(w===0)return"村人陣営の勝利";
- if(w>=h)return"人狼陣営の勝利";
- return null;
+ const living=alive();
+ const fox=living.some(p=>G.roles[p.id]==='fox');
+ const w=living.filter(p=>G.roles[p.id]==='wolf').length;
+ const h=living.length-w-Number(fox);
+ if(w>0&&w<h)return null;
+ if(fox)return '妖狐の勝利';
+ return w===0?'村人陣営の勝利':'人狼陣営の勝利';
 }
 function render(){({
  setup,revealIntro,reveal,nightIntro,wolfCoord,wolfSelect,wolfConfirm,seer,seerResult,knight,morning,vote,end
@@ -226,7 +228,7 @@ function resolveAttack(){
  const pool=sure.length?sure:all;
  G.nightKill=pool.length?pool[Math.floor(Math.random()*pool.length)].target:null
 }
-const roleNameJP={wolf:"人狼",seer:"占い師",knight:"騎士",madman:"狂人",villager:"村人"};
+const roleNameJP={wolf:"人狼",seer:"占い師",knight:"騎士",madman:"狂人",fox:"妖狐",villager:"村人"};
 function headerJP(t){return `<div class="top"><span class="badge">${G.players}人・人狼${G.wolves}人</span><span class="badge">${t}</span></div>`}
 function personName(name){return '<span class="person">'+esc(name)+'</span>'}
 function bigName(name){return '<span class="person focusName">'+esc(name)+'<small>さん</small></span>'}
@@ -254,11 +256,12 @@ function showRules(){
  <p>人狼同士の正体：${G.wolves===1?'対象外':G.knowPartners?'知っている':'知らない'}</p>
  <p>人狼同士の襲撃：${G.wolves===2?yn(crossAllowed()):'対象外'}</p><p>人狼の自殺：${yn(selfAllowed())}</p><p>自信の選択：${yn(G.wolves===2&&G.knowPartners)}</p>
  ${optionsJP.knight?'<p>初日の護衛：なし</p><p>自己護衛：'+yn(G.selfGuard)+' ／ 連続護衛：'+yn(G.repeatGuard)+'</p>':''}
- <p>夜は生存者全員が順番に操作します。初日は待ち時間がなく、村人と狂人は「役職を確認しました」を押すだけです。2日目以降も待ち時間はありません。村人と狂人は空欄を1つ押すだけです。結果には影響しません。</p>
- <p>襲撃は一晩に1人まで。朝に結果を発表します。${optionsJP.knight?'護衛された人は死亡しません。':''}</p>
- ${G.wolves===2?'<p>互いに襲撃した場合はランダムで1人。その他の意見の違いは、'+(G.knowPartners?'「自信あり」が1人だけならその人を優先し、それ以外は':'')+'ランダムで決めます。</p>':''}
+ <p>夜は生存者全員が順番に操作します。初日は待ち時間がなく、村人・狂人${optionsJP.fox?"・妖狐":""}は「役職を確認しました」を押すだけです。2日目以降も待ち時間はありません。村人・狂人${optionsJP.fox?"・妖狐":""}は空欄を1つ押すだけです。結果には影響しません。</p>
+ <p>襲撃は一晩に1人まで。朝に結果を発表します。${optionsJP.knight?'護衛は人狼の襲撃を防ぎます。':''}</p>
+ ${G.wolves===2?'<p>互いに襲撃した場合はランダムで1人を襲撃対象にします。その他の意見の違いは、'+(G.knowPartners?'「自信あり」が1人だけならその人を優先し、それ以外は':'')+'ランダムで決めます。</p>':''}
  ${optionsJP.seer?'<p>占いは同じ人に一度だけ。人狼は黒、それ以外は白です。</p>':''}
- <p>昼は話し合って1人を追放するか、投票をスキップします。人狼が全滅すれば村人陣営、人狼が他の生存者と同数以上になれば人狼陣営の勝利です。</p>
+ ${optionsJP.fox?'<p>'+foxRules()+'</p>':''}
+ <p>昼は話し合って1人を追放するか、投票をスキップします。人狼全滅で村人陣営、人狼が生存する人間と同数以上で人狼陣営の勝利条件が成立します。${optionsJP.fox?"ただし妖狐の生存勝利が優先です。":""}</p>
  ${optionsJP.madman?'<p>狂人は人狼陣営ですが、人数判定では人間です。</p>':''}
  <button class="btn" onclick="closeReview(event)">閉じる</button>`;
 }
@@ -384,7 +387,7 @@ function scoreBoard(){
  const dialog=document.getElementById('review'),d=document.getElementById('reviewBody');
  d.innerHTML=`<h2 id="reviewTitle">採点・累計ポイント</h2>
  ${checkJP('採点する',G.scoring,'G.scoring=this.checked;storeGame()')}
- <p>人狼陣営　勝ち +2 ／ 負け −1</p><p>村人陣営　勝ち +1 ／ 負け −2</p>
+ <p>人狼陣営　勝ち +2 ／ 負け −1</p><p>村人陣営　勝ち +1 ／ 負け −2</p><p>妖狐　勝ち +3 ／ 負け −1</p>
  <div class="card">${roster.map((n,i)=>`<p class="scoreline">${personName(n)}
  <button aria-label="${n}さんを1点減点" onclick="adjustScore(${i},-1)">−</button>
  <b id="points${i}" aria-live="polite">${signed(totals[n])} pt</b>
@@ -397,10 +400,11 @@ function settle(){
  if(G.settled||!win())return;
  G.settled=true;G.changes={};
  if(debugMode||!G.scoring)return;
- const wolfWon=win()==='人狼陣営の勝利';
+ const winner=win(),wolfWon=winner==='人狼陣営の勝利';
  for(const p of G.ps){
   const wolf=['wolf','madman'].includes(G.roles[p.id]);
-  const change=wolf?(wolfWon?2:-1):(wolfWon?-2:1);
+  const change=G.roles[p.id]==='fox'?(winner==='妖狐の勝利'?3:-1):
+    wolf?(wolfWon?2:-1):(winner==='村人陣営の勝利'?1:-2);
   totals[p.name]+=change;G.changes[p.id]=change
  }
 }
@@ -413,9 +417,10 @@ function leaveGame(){
 }
 function perfectWin(){
  const result=win();
- if(!result)return false;
+ if(!result||result==='妖狐の勝利')return false;
  const wolves=result==='人狼陣営の勝利';
  return G.ps.every(({id})=>{
+  if(G.roles[id]==='fox')return G.dead.includes(id);
   const wolfSide=['wolf','madman'].includes(G.roles[id]);
   if(wolves)return !wolfSide||!G.dead.includes(id);
   return wolfSide===G.dead.includes(id)
@@ -492,6 +497,10 @@ function crow(announce,again=false){
  setTimeout(()=>{if(active()&&!task.source)fallback()},650)
 }
 function endingPlan(){
+ if(win()==='妖狐の勝利'){
+  const fox=alive().find(p=>G.roles[p.id]==='fox');
+  return {line:'村人の皆さん、残念ながら敗北です。最後まで生き残った、'+fox.name+'さんの一人勝ちです。村は、ようこに化かされてしまいました。',track:2,loopStart:2.4}
+ }
  const wolf=win()==='人狼陣営の勝利',perfect=perfectWin();
  const k=(wolf?2:0)+(perfect?1:0);
  const lines=[
@@ -500,6 +509,7 @@ function endingPlan(){
  '村人の皆さん、残念ながら敗北です。人狼の脅威を退けることはできず、村は恐怖に支配されてしまいました。',
  '村人の皆さん、残念ながら完全敗北です。人狼は一匹も倒されることなく、村は深い闇に包まれました。'
  ];
+ if(optionsJP.fox&&perfect&&!wolf)lines[1]=lines[1].replace('誰一人犠牲になることなく','村人陣営は誰一人欠けることなく');
  return {line:lines[k],track:[2,3,5,6][k],loopStart:[2.4,5.4,4.4,6.4][k]}
 }
 function stopMusic(){
@@ -603,13 +613,23 @@ function outcomeAudio(){
   speechSynthesis.speak(msg)
  }catch{finished()}
 }
-const optionsJP={seer:true,knight:true,madman:false};
+const optionsJP={seer:true,knight:true,madman:false,fox:false};
 function readNamesJP(){return roster.filter((_,i)=>attending.has(i))}
 function joinGame(i,on){
  if(on)attending.add(i);else attending.delete(i);
  G.players=attending.size;
  if(G.players<5)G.wolves=1;
  render()
+}
+function foxRules(){
+ return '妖狐は単独の第三陣営です。人狼と人間の人数には含めません。どちらかの勝利条件が成立した時に生存していれば、妖狐だけが勝利します。追放や襲撃で脱落しますが、騎士の護衛で襲撃を防げます。占い結果は白で、占われても生き残ります。妖狐は勝ちで＋3点、負けで−1点です。'
+}
+function setupIssue(){
+ const n=attending.size;
+ if(n<4)return '';
+ if(deckJP().length>n)return '役職の合計が参加人数を超えています。役職を減らしてください。';
+ if(optionsJP.fox&&n-1<=2*G.wolves)return 'この配役では開始時に妖狐の勝利が確定します。参加者を増やすか、人狼を1人にしてください。';
+ return ''
 }
 function deckJP(){
  const roles=Array(G.wolves).fill('wolf');
@@ -622,28 +642,32 @@ function checkJP(label,on,action,disabled=false){
 }
 function setup(){
  G.players=attending.size;
+ const issue=setupIssue();
  const count=deckJP().filter(k=>k==='villager').length;
  app.innerHTML=`<section class="screen"><div class="wrap"><div class="sub">1台のスマートフォンで遊ぶ人狼ゲーム</div><h1>人狼ゲーム</h1>${debugMode?'<p class="notice">点数・設定・進行状況は保存されません。終了すると通常モードに戻ります。</p>':`<button class="btn dark" onclick="scoreBoard()">採点・累計ポイント（${G.scoring?"オン":"オフ"}）</button>`}
  <button class="btn dark" aria-pressed="${debugMode}" onclick="toggleDebug()">${debugMode?'デバッグを終了':'デバッグ'}</button>
  <div class="card"><b>参加者（${G.players}人）</b><p class="small">参加する人にチェックを入れてください（4人以上）。</p>
  <div class="grid">${roster.map((n,i)=>checkJP(personName(n),attending.has(i),'joinGame('+i+',this.checked)')).join('')}</div></div>
- <div class="card"><b>今回の役職</b><p class="small">人狼は必ず1人。5人以上で2人にできます。</p>
+ <div class="card"><b>今回の役職</b><p class="small">人狼は最低1人です。2人にするには${optionsJP.fox?"妖狐ありで6人":"5人以上"}必要です。</p>
  <div class="grid">${checkJP('人狼＋1人',G.wolves===2,'setWolves(this.checked?2:1)',G.players<5)}
  ${Object.keys(optionsJP).map(k=>checkJP(roleNameJP[k],optionsJP[k],"optionsJP."+k+"=this.checked;render()")).join('')}</div>
  <div class="notice" aria-live="polite">${G.players<4?'あと'+(4-G.players)+'人選んでください': '人狼'+G.wolves+'人・'+Object.keys(optionsJP).filter(k=>optionsJP[k]).map(k=>roleNameJP[k]+'1人・').join('')+'村人'+count+'人'}</div></div>
+ ${optionsJP.fox?'<details class="card"><summary>妖狐（ようこ）のルール</summary><p>'+foxRules()+'</p></details>':''}
  ${optionsJP.seer?optionCard('初日の占いで黒が出る可能性（なしならランダムで白確定）','firstBlack'):''}<div class="card"><b>初日の夜の襲撃</b><div class="grid" style="margin-top:10px"><button class="choice ${G.firstNightAttack?'active':''}" aria-pressed="${G.firstNightAttack}" onclick="setGameOption('firstNightAttack',true)">あり</button><button class="choice ${!G.firstNightAttack?'active':''}" aria-pressed="${!G.firstNightAttack}" onclick="setGameOption('firstNightAttack',false)">なし</button></div><p class="small">初日の夜は襲撃の有無にかかわらず、騎士は護衛しません。</p></div><div class="card"><b>人狼同士の正体</b><div class="grid" style="margin-top:10px"><button class="choice ${G.knowPartners?'active':''}" aria-pressed="${G.knowPartners}" onclick="setGameOption('knowPartners',true)">知っている</button><button class="choice ${!G.knowPartners?'active':''}" aria-pressed="${!G.knowPartners}" onclick="setGameOption('knowPartners',false)">知らない</button></div><p class="small">人狼が2人のときに適用されます<br>「知らない」では各自が襲撃先を選び、異なる場合はランダムに決めます（自信の選択なし）<br>「知らない」では仲間への襲撃は常に可能です。互いに襲撃した場合は、自信に関係なくランダムで1人だけが襲撃対象になります。</p></div>
 <div class="card"><div class="player-list">
 ${G.wolves===2&&G.knowPartners?checkJP('人狼同士の襲撃を許可',G.cross,"setGameOption('cross',this.checked)"):""}
 ${checkJP('人狼の自殺を許可',selfAllowed(),"setGameOption('suicide',this.checked)")}</div></div>${optionsJP.knight?optionCard('騎士の自己護衛','selfGuard')+optionCard('騎士の連続護衛（同じ人を連夜守る）','repeatGuard'):''}
- <button class="btn" onclick="start()" ${G.players<4?'disabled':''}>ゲームを開始する</button></div></section>`
+ ${issue?'<div class="notice" role="alert">'+issue+'</div>':''}
+ <button class="btn" onclick="start()" ${G.players<4||issue?'disabled':''}>ゲームを開始する</button></div></section>`
 }
-function start(){const names=readNamesJP();if(names.length<4)return;
+function start(){const names=readNamesJP();if(names.length<4||setupIssue())return;
 for(let i=names.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[names[i],names[j]]=[names[j],names[i]]}
 G.settled=false;G.announced=false;G.changes={};G.readings={};G.ps=names.map((name,i)=>({id:i,name}));let r=deckJP();G.lastGuard=null;while(r.length<G.players)r.push("villager");for(let i=r.length-1;i;i--){let j=Math.floor(Math.random()*(i+1));[r[i],r[j]]=[r[j],r[i]]}G.roles={};G.ps.forEach((p,i)=>G.roles[p.id]=r[i]);Object.assign(G,{dead:[],nightKill:null,draftTarget:null,confident:false,attackPicks:{},seer:null,guard:null,vote:null,reveal:0,nightTurn:0,nightOrder:[],privatePlayer:null});G.screen="revealIntro";render()}
 function revealIntro(){app.innerHTML=`<section class="screen center"><div class="wrap"><div class="role">🔒</div><h2>役職を確認します</h2><p>今回の順番：${G.ps.map(p=>personName(p.name)).join(" → ")}<br>最初に${handoff(G.ps[0].name)}</p><div class="notice">受け取った本人が「受け取りました」を押してください。初日の行動も役職確認に続けて行います。</div><button class="btn" onclick="G.screen='revealGate';render()">受け取りました</button></div></section>`}
 function revealGate(){let p=G.ps[G.reveal];app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("本人確認")}<div class="role">📱</div><h2>${bigName(p.name)}<span class="instruction">ご本人ですか？</span></h2><p>${p.name}さんにスマホを渡してください。本人だけが画面を見てください。</p><button class="btn" onclick="G.privatePlayer=${p.id};G.screen='reveal';render()">はい、私です</button></div></section>`}
 function roleArt(role){
  const art={
+  fox:['#ffb347','M12 7 Q34 18 46 36 L60 33 74 36 Q86 18 108 7 L100 50 108 66 Q86 72 68 103 L60 110 52 103 Q34 72 12 66 L20 50Z M21 21 37 38 25 44Z M99 21 83 38 95 44Z M25 55 Q40 71 52 66 Q40 54 25 55Z M95 55 Q80 71 68 66 Q80 54 95 55Z M60 43 55 50 60 59 65 50Z M50 91 Q60 86 70 91 L60 101Z'],
   wolf:['#ff3249','M16 10 46 30 60 26 74 30 104 10 98 49 113 74 96 70 100 88 82 82 68 104 60 111 52 104 38 82 20 88 24 70 7 74 22 49Z M24 25 38 35 28 43Z M96 25 82 35 92 43Z M26 51 51 59 54 69 39 64Z M94 51 69 59 66 69 81 64Z M49 89 60 86 71 89 60 99Z M60 38 56 47 60 58 64 47Z'],
   villager:['#ffffff','M10 45 Q10 39 29 35 Q39 13 60 9 Q81 13 91 35 Q110 39 110 45 Q60 55 10 45Z M35 34 Q60 38 85 34 L82 29 Q60 33 38 29Z M36 54 Q60 58 84 54 L81 67 Q75 82 60 82 Q45 82 39 67Z M9 109 Q12 86 40 80 L60 97 80 80 Q108 86 111 109Z'],
   knight:['#489aff','M18 29 60 6 102 29 95 82 67 109 67 70 90 54 90 43 60 56 30 43 30 54 53 70 53 109 25 82Z M60 17 56 40 60 48 64 40Z M33 66 36 82 40 86 38 69Z M43 73 45 91 48 94 47 75Z M87 66 84 82 80 86 82 69Z M77 73 75 91 72 94 73 75Z'],
@@ -652,7 +676,7 @@ function roleArt(role){
  if(!art)return '<div class="role">🔐</div>';
  return `<div class="crest" aria-hidden="true" style="color:${art[0]}"><svg viewBox="0 0 120 120"><path d="${art[1]}"/></svg></div>`
 }
-function reveal(){let p=G.ps[G.reveal],role=G.roles[p.id],extra="",next={wolf:["襲撃先を選ぶ","revealWolf"],seer:[G.firstBlack?"占う相手を選ぶ":"初日の占いを始める","revealSeer"],knight:["役職を確認しました","revealFinish"],madman:["役職を確認しました","revealFinish"],villager:["役職を確認しました","revealFinish"]}[role];if(role==="knight")extra='<div class="notice">護衛は2日目の夜からです。</div>';if(role==="madman")extra='<div class="notice">人狼陣営です。占いでは「人狼ではない」と表示され、勝敗の判定では村人と同じく人間に数えます。</div>';if(role==="wolf"&&!G.firstNightAttack){next=["役職を確認しました","revealFinish"];extra=`<div class="notice">初日の夜は襲撃しません</div>`}if(role==="wolf"&&G.wolves===2&&G.knowPartners){let partner=G.ps.find(x=>G.roles[x.id]==="wolf"&&x.id!==p.id);extra=`<div class="notice">あなたの人狼仲間：<b>${personName(partner.name)}</b></div>`}app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("役職確認")}${roleArt(role)}${bigName(p.name)}<h2>${roleNameJP[role]}</h2>${extra}<button class="btn" onclick="G.screen='${next[1]}';render()">${next[0]}</button></div></section>`}
+function reveal(){let p=G.ps[G.reveal],role=G.roles[p.id],extra="",next={fox:["役職を確認しました","revealFinish"],wolf:["襲撃先を選ぶ","revealWolf"],seer:[G.firstBlack?"占う相手を選ぶ":"初日の占いを始める","revealSeer"],knight:["役職を確認しました","revealFinish"],madman:["役職を確認しました","revealFinish"],villager:["役職を確認しました","revealFinish"]}[role];if(role==="fox")extra='<div class="notice">ようこ ／ 第三陣営です。決着時に生き残れば、あなただけの勝利です。追放や襲撃で脱落します。占われても白と出るだけで、生き残ります。</div>';if(role==="knight")extra='<div class="notice">護衛は2日目の夜からです。</div>';if(role==="madman")extra='<div class="notice">人狼陣営です。占いでは「人狼ではない」と表示され、勝敗の判定では村人と同じく人間に数えます。</div>';if(role==="wolf"&&!G.firstNightAttack){next=["役職を確認しました","revealFinish"];extra=`<div class="notice">初日の夜は襲撃しません</div>`}if(role==="wolf"&&G.wolves===2&&G.knowPartners){let partner=G.ps.find(x=>G.roles[x.id]==="wolf"&&x.id!==p.id);extra=`<div class="notice">あなたの人狼仲間：<b>${personName(partner.name)}</b></div>`}app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("役職確認")}${roleArt(role)}${bigName(p.name)}<h2>${roleNameJP[role]}</h2>${extra}<button class="btn" onclick="G.screen='${next[1]}';render()">${next[0]}</button></div></section>`}
 function revealWolf(){let p=G.ps[G.reveal],choices=attackChoices(p);app.innerHTML=`<section class="screen"><div class="wrap">${headerJP("初日の襲撃")}<h2>襲撃先を選ぶ</h2><p>${attackNote()}</p><div class="player-list">${choices.map(x=>`<button class="player ${attackSelection(p)===x.id?"selected":""}" onclick="selectAttack(${x.id})">${personName(x.name)}${x.id===p.id?"（自分）":""}</button>`).join("")}</div>${confidenceBox()}${attackSelection(p)!=null?`<button class="btn" onclick="confirmWolf('revealFinish')">この人を襲撃する</button>`:""}</div></section>`}
 function revealSeer(){
  showFirstSeer()
@@ -846,7 +870,7 @@ function expulsion(){
   audio.play().catch(announce)
  }catch{announce()}
 }
-function end(){settle();app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("ゲーム終了")}<div class="role">🏁</div><h2 class="outcome ${perfectWin()?'perfect':''}">${win().split('の')[0]}の<br><strong>${perfectWin()?'完全勝利':'勝利'}！</strong></h2><button id="skipEnding" class="btn dark">音声を飛ばして音楽へ</button><button id="stopMusic" class="btn dark" onclick="stopMusic()">音楽を止める</button><div class="card"><b>最終結果</b>${G.ps.map(p=>`<p>${personName(p.name)}：${roleNameJP[G.roles[p.id]]}${G.dead.includes(p.id)?"（死亡）":"（生存）"}${!debugMode&&G.scoring?`<br><b>${signed(G.changes[p.id])} pt ／ 累計 ${signed(totals[p.name])} pt</b>`:""}</p>`).join("")}</div><button class="btn" onclick="if(debugMode)exitDebug();else{stopMusic();silenceScene();location.reload()}">${debugMode?"デバッグを終了":"最初からやり直す"}</button></div></section>`}
+function end(){settle();app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("ゲーム終了")}<div class="role">${win()==='妖狐の勝利'?'🦊':'🏁'}</div><h2 class="outcome ${perfectWin()?'perfect':''}">${win().split('の')[0]}の<br><strong>${perfectWin()?'完全勝利':'勝利'}！</strong></h2>${win()==='妖狐の勝利'?bigName(alive().find(p=>G.roles[p.id]==='fox').name)+'の一人勝ちです':''}<button id="skipEnding" class="btn dark">音声を飛ばして音楽へ</button><button id="stopMusic" class="btn dark" onclick="stopMusic()">音楽を止める</button><div class="card"><b>最終結果</b>${G.ps.map(p=>`<p>${personName(p.name)}：${roleNameJP[G.roles[p.id]]}${G.dead.includes(p.id)?"（死亡）":"（生存）"}${!debugMode&&G.scoring?`<br><b>${signed(G.changes[p.id])} pt ／ 累計 ${signed(totals[p.name])} pt</b>`:""}</p>`).join("")}</div><button class="btn" onclick="if(debugMode)exitDebug();else{stopMusic();silenceScene();location.reload()}">${debugMode?"デバッグを終了":"最初からやり直す"}</button></div></section>`}
 bootGame();
 </script>
 </body>
