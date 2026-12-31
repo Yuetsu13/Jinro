@@ -60,6 +60,8 @@ label.choice .person{font-size:clamp(18px,5.4vw,24px)}
 .scoreline b{text-align:center;font-size:16px}
 .scoreline button{background:#343a48;color:white;border:1px solid #697182;border-radius:12px;height:44px;font-size:24px;touch-action:manipulation}
 .scoreline button:active{background:#596480}
+#debugFlag{position:fixed;top:0;left:50%;transform:translateX(-50%);background:#ffd978;color:#241b00;padding:3px 12px;font-size:13px;font-weight:800;border-radius:0 0 10px 10px;pointer-events:none;white-space:nowrap;z-index:5}
+.btn[aria-pressed="true"]{background:#ffd978;color:#241b00}
 #leave{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);font-size:14px;background:#242933;color:#ffb4b4;border:1px solid #59606d;border-radius:24px;padding:9px 12px;white-space:nowrap}
 @media(max-width:390px){#leave,#observer,#rules{font-size:12px;padding:10px 6px}#rules{left:4px}#observer{right:4px}}
 .crest{position:relative;height:clamp(200px,35svh,290px);margin:6px auto 0;pointer-events:none}
@@ -71,7 +73,7 @@ label.choice .person{font-size:clamp(18px,5.4vw,24px)}
 </style>
 </head>
 <body><main id="app"></main>
-<button hidden id="leave" onclick="leaveGame()">ゲームを終了する</button><button hidden id="rules" onclick="openRules()">ゲームルール</button><button hidden id="observer" onclick="openReview()">役職を見る</button>
+<div hidden id="debugFlag" role="status">デバッグ中・採点なし</div><button hidden id="leave" onclick="leaveGame()">ゲームを終了する</button><button hidden id="rules" onclick="openRules()">ゲームルール</button><button hidden id="observer" onclick="openReview()">役職を見る</button>
 <dialog id="review" aria-labelledby="reviewTitle"><div id="reviewBody"></div></dialog><script>
 const app=document.getElementById("app");
 const G={screen:"setup",players:5,wolves:1,ps:[],roles:{},dead:[],nightKill:null,firstKill:null,wolfStep:0,seer:null,guard:null,vote:null,reveal:0};
@@ -266,10 +268,20 @@ function showReview(){
 const saveKey='Jinro:local:v1';
 const prefKeys=['scoring','wolves','firstBlack','firstNightAttack','knowPartners','cross','suicide','selfGuard','repeatGuard'];
 let pendingGame=null,storageFailed=false;
+let debugMode=false;
+function toggleDebug(){
+ if(G.screen!=='setup')return;
+ if(debugMode){location.reload();return}
+ debugMode=true;
+ G.scoring=false;
+ document.getElementById('debugFlag').hidden=false;
+ render()
+}
 function storeGame(){
  const prefs=Object.fromEntries(prefKeys.map(k=>[k,G[k]]));
  const finished=G.screen==='end'||(G.screen==='morning'&&win());
  if(finished)settle();
+ if(debugMode)return;
  const game=finished||G.screen==='setup'?null:G;
  try{
   localStorage.setItem(saveKey,JSON.stringify({totals,prefs,participants:[...attending],options:optionsJP,game}));
@@ -290,7 +302,7 @@ function bootGame(){
   pendingGame=data.game;
  }
  if(!pendingGame)return render();
- app.innerHTML=`<section class="screen center"><div class="wrap"><h2>途中のゲームがあります</h2><button class="btn" onclick="resumeGame()">前回のゲームを再開する</button><button class="btn dark" onclick="discardGame()">新しいゲームを始める</button></div></section>`
+ app.innerHTML=`<section class="screen center"><div class="wrap"><h2>途中のゲームがあります</h2><button class="btn" onclick="resumeGame()">前回のゲームを再開する</button><button class="btn dark" onclick="discardGame()">新しいゲームを始める</button><button class="btn dark" onclick="toggleDebug()">デバッグ</button></div></section>`
 }
 function discardGame(){
  if(!confirm('前回のゲームの進行状況を削除しますか？ 参加者とルール設定は残ります。'))return;
@@ -315,12 +327,14 @@ G.scoring=true;
 const totals=Object.fromEntries(roster.map(n=>[n,0]));
 const signed=n=>n>0?'+'+n:String(n);
 function adjustScore(i,delta){
+ if(debugMode)return;
  const name=roster[i];
  totals[name]+=delta;
  document.getElementById('points'+i).textContent=signed(totals[name])+' pt';
  storeGame()
 }
 function resetScores(){
+ if(debugMode)return;
  if(!confirm('全員の累計ポイントを0点に戻しますか？ この操作は取り消せません。'))return;
  roster.forEach((n,i)=>{
   totals[n]=0;
@@ -329,6 +343,7 @@ function resetScores(){
  storeGame()
 }
 function scoreBoard(){
+ if(debugMode)return;
  const dialog=document.getElementById('review'),d=document.getElementById('reviewBody');
  d.innerHTML=`<h2 id="reviewTitle">採点・累計ポイント</h2>
  ${checkJP('採点する',G.scoring,'G.scoring=this.checked;storeGame()')}
@@ -344,7 +359,7 @@ function scoreBoard(){
 function settle(){
  if(G.settled||!win())return;
  G.settled=true;G.changes={};
- if(!G.scoring)return;
+ if(debugMode||!G.scoring)return;
  const wolfWon=win()==='人狼陣営の勝利';
  for(const p of G.ps){
   const wolf=['wolf','madman'].includes(G.roles[p.id]);
@@ -419,7 +434,8 @@ function checkJP(label,on,action,disabled=false){
 function setup(){
  G.players=attending.size;
  const count=deckJP().filter(k=>k==='villager').length;
- app.innerHTML=`<section class="screen"><div class="wrap"><div class="sub">1台のスマートフォンで遊ぶ人狼ゲーム</div><h1>人狼ゲーム</h1><button class="btn dark" onclick="scoreBoard()">採点・累計ポイント（${G.scoring?"オン":"オフ"}）</button>
+ app.innerHTML=`<section class="screen"><div class="wrap"><div class="sub">1台のスマートフォンで遊ぶ人狼ゲーム</div><h1>人狼ゲーム</h1>${debugMode?'<p class="notice">点数・設定・進行状況は保存されません。終了すると通常モードに戻ります。</p>':`<button class="btn dark" onclick="scoreBoard()">採点・累計ポイント（${G.scoring?"オン":"オフ"}）</button>`}
+ <button class="btn dark" aria-pressed="${debugMode}" onclick="toggleDebug()">${debugMode?'デバッグを終了':'デバッグ'}</button>
  <div class="card"><b>参加者（${G.players}人）</b><p class="small">参加する人にチェックを入れてください（4人以上）。</p>
  <div class="grid">${roster.map((n,i)=>checkJP(personName(n),attending.has(i),'joinGame('+i+',this.checked)')).join('')}</div></div>
  <div class="card"><b>今回の役職</b><p class="small">人狼は必ず1人。5人以上で2人にできます。</p>
@@ -629,7 +645,7 @@ function expulsion(){
   audio.play().catch(announce)
  }catch{announce()}
 }
-function end(){settle();app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("ゲーム終了")}<div class="role">🏁</div><h2>${resultTitle()}</h2><div class="card"><b>最終結果</b>${G.ps.map(p=>`<p>${personName(p.name)}：${roleNameJP[G.roles[p.id]]}${G.dead.includes(p.id)?"（死亡）":"（生存）"}${G.scoring?`<br><b>${signed(G.changes[p.id])} pt ／ 累計 ${signed(totals[p.name])} pt</b>`:""}</p>`).join("")}</div><button class="btn" onclick="location.reload()">最初からやり直す</button></div></section>`}
+function end(){settle();app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("ゲーム終了")}<div class="role">🏁</div><h2>${resultTitle()}</h2><div class="card"><b>最終結果</b>${G.ps.map(p=>`<p>${personName(p.name)}：${roleNameJP[G.roles[p.id]]}${G.dead.includes(p.id)?"（死亡）":"（生存）"}${!debugMode&&G.scoring?`<br><b>${signed(G.changes[p.id])} pt ／ 累計 ${signed(totals[p.name])} pt</b>`:""}</p>`).join("")}</div><button class="btn" onclick="location.reload()">${debugMode?"デバッグを終了":"最初からやり直す"}</button></div></section>`}
 bootGame();
 </script>
 </body>
