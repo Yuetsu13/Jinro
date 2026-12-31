@@ -243,7 +243,7 @@ function showRules(){
  <p>人狼同士の正体：${G.wolves===1?'対象外':G.knowPartners?'知っている':'知らない'}</p>
  <p>人狼同士の襲撃：${G.wolves===2?yn(crossAllowed()):'対象外'}</p><p>人狼の自殺：${yn(selfAllowed())}</p><p>自信の選択：${yn(G.wolves===2&&G.knowPartners)}</p>
  ${optionsJP.knight?'<p>初日の護衛：なし</p><p>自己護衛：'+yn(G.selfGuard)+' ／ 連続護衛：'+yn(G.repeatGuard)+'</p>':''}
- <p>夜は生存者全員が順番に操作します。初日は待ち時間がなく、村人と狂人は「役職を確認しました」を押すだけです。2日目以降、村人と狂人は3秒後に空欄を1つ選びます。結果には影響しません。占いは5秒後に行います。</p>
+ <p>夜は生存者全員が順番に操作します。初日は待ち時間がなく、村人と狂人は「役職を確認しました」を押すだけです。2日目以降も待ち時間はありません。村人と狂人は空欄を1つ押すだけです。結果には影響しません。</p>
  <p>襲撃は一晩に1人まで。朝に結果を発表します。${optionsJP.knight?'護衛された人は死亡しません。':''}</p>
  ${G.wolves===2?'<p>互いに襲撃した場合はランダムで1人。その他の意見の違いは、'+(G.knowPartners?'「自信あり」が1人だけならその人を優先し、それ以外は':'')+'ランダムで決めます。</p>':''}
  ${optionsJP.seer?'<p>占いは同じ人に一度だけ。人狼は黒、それ以外は白です。</p>':''}
@@ -298,7 +298,6 @@ function resumeGame(){
  Object.assign(G,saved);pendingGame=null;render()
 }
 function render(){
- if(G.timerScreen!==G.screen){G.timerScreen=G.screen;G.until=null;G.blank=null}
  drawGame();storeGame();document.getElementById("leave").hidden=G.screen==="setup"||!!G.settled;if(G.screen==="end")outcomeAudio()
 }
 function drawGame(){if(G.screen!=='vote'&&votingVoice){try{speechSynthesis.cancel()}catch{}votingVoice=null}document.getElementById('rules').hidden=document.getElementById('observer').hidden=G.screen==='setup';({setup,revealIntro,revealGate,reveal,firstDummy,revealWolf,revealSeer,revealSeerResult,revealFinish,wolfMeeting,firstNightReady,nightIntro,nightHandoff,nightGate,nightAction,nightSeerResult,nightFinish,morning,vote,expulsion,end}[G.screen]||setup)()}
@@ -410,19 +409,6 @@ function revealIntro(){app.innerHTML=`<section class="screen center"><div class=
 function revealGate(){let p=G.ps[G.reveal];app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("本人確認")}<div class="role">📱</div><h2>${bigName(p.name)}<span class="instruction">ご本人ですか？</span></h2><p>本人であることを確認してから、役職を表示します。</p><button class="btn" onclick="G.privatePlayer=${p.id};G.screen='reveal';render()">はい、私です</button></div></section>`}
 function reveal(){let p=G.ps[G.reveal],role=G.roles[p.id],extra="",next={wolf:["襲撃先を選ぶ","revealWolf"],seer:[G.firstBlack?"占う相手を選ぶ":"初日の占いを始める","revealSeer"],knight:["役職を確認しました","revealFinish"],madman:["役職を確認しました","revealFinish"],villager:["役職を確認しました","revealFinish"]}[role];if(role==="knight")extra='<div class="notice">護衛は2日目の夜からです。</div>';if(role==="madman")extra='<div class="notice">人狼陣営です。占いでは「人狼ではない」と表示され、勝敗の判定では村人と同じく人間に数えます。</div>';if(role==="wolf"&&!G.firstNightAttack){next=["役職を確認しました","revealFinish"];extra=`<div class="notice">初日の夜は襲撃しません</div>`}if(role==="wolf"&&G.wolves===2&&G.knowPartners){let partner=G.ps.find(x=>G.roles[x.id]==="wolf"&&x.id!==p.id);extra=`<div class="notice">あなたの人狼仲間：<b>${personName(partner.name)}</b></div>`}app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("役職確認")}<div class="role">🔐</div>${bigName(p.name)}<h2>${roleNameJP[role]}</h2>${extra}<button class="btn" onclick="G.screen='${next[1]}';render()">${next[0]}</button></div></section>`}
 function revealWolf(){let p=G.ps[G.reveal],choices=attackChoices(p);app.innerHTML=`<section class="screen"><div class="wrap">${headerJP("初日の襲撃")}<h2>襲撃先を選ぶ</h2><p>${attackNote()}</p><div class="player-list">${choices.map(x=>`<button class="player ${attackSelection(p)===x.id?"selected":""}" onclick="selectAttack(${x.id})">${personName(x.name)}${x.id===p.id?"（自分）":""}</button>`).join("")}</div>${confidenceBox()}${attackSelection(p)!=null?`<button class="btn" onclick="confirmWolf('revealFinish')">この人を襲撃する</button>`:""}</div></section>`}
-function waitForSeer(ready){
- const until=G.until??(G.until=Date.now()+5000);
- app.innerHTML=`<section class="screen center"><div class="wrap"><h2>占い</h2><div class="notice" id="seerWait">あと5秒</div></div></section>`;
- const note=app.querySelector('#seerWait');
- function tick(){
-  if(!note.isConnected)return;
-  const ms=until-Date.now();
-  if(ms<=0){ready();storeGame();return}
-  note.textContent='あと'+Math.ceil(ms/1000)+'秒';
-  setTimeout(tick,Math.min(ms,200))
- }
- tick()
-}
 function revealSeer(){
  showFirstSeer()
 }
@@ -525,28 +511,16 @@ function wolfMeeting(){
 function firstNightReady(){app.innerHTML=`<section class="screen center"><div class="wrap"><div class="role">🌙</div><h2>全員の確認が終わりました</h2><p>役職と初日の行動は記録されています。</p><button class="btn" onclick="dawn()">朝を迎える</button></div></section>`}
 function nightIntro(){G.nightOrder=alive().map(p=>p.id);G.nightTurn=0;G.nightKill=null;G.attackPicks={};G.draftTarget=null;G.confident=false;G.seer=null;G.guard=null;app.innerHTML=`<section class="screen center"><div class="wrap"><div class="role">🌙</div><h2>夜になりました</h2><p>今夜の順番：${alive().map(p=>personName(p.name)).join(" → ")}</p><div class="notice">役職に関係なく全員に順番が来ます。画面を伏せてから次の人に渡してください。</div><button class="btn" onclick="G.screen='nightHandoff';render();playCue(1)">夜の行動を始める</button></div></section>`}
 function firstDummy(){G.screen='revealFinish';render()}
-function dummyTurn(p,next){
- const until=G.until??(G.until=Date.now()+3000);
- app.innerHTML=`<section class="screen"><div class="wrap">${headerJP("夜の個人画面")}<h2>空欄を選ぶ</h2><p>役職を隠すための操作です。どれを選んでもゲームに影響しません。</p><div id="waitNote" class="notice"></div><div class="player-list">${alive().filter(x=>x.id!==p.id).map((_,i)=>`<button class="player" style="min-height:54px" aria-label="空欄 ${i+1}" disabled></button>`).join('')}</div><button class="btn" disabled>選択を確定する</button></div></section>`;
- const note=app.querySelector('#waitNote'),buttons=app.querySelectorAll('.player'),done=app.querySelector('.btn');
- function tick(){
-  if(!note.isConnected)return;
-  const left=Math.ceil((until-Date.now())/1000);
-  if(left>0){note.textContent='選択できるまであと'+left+'秒';setTimeout(tick,200);return}
-  note.textContent='空欄を1つ選んでください。';
-  buttons.forEach((b,i)=>{b.disabled=false;if(G.blank===i){b.classList.add("selected");done.disabled=false}b.onclick=()=>{G.blank=i;storeGame();buttons.forEach(x=>x.classList.toggle('selected',x===b));done.disabled=false}})
- }
- done.onclick=()=>{if(!done.disabled){G.screen=next;render()}};
- tick()
+function dummyTurn(p){
+ app.innerHTML=`<section class="screen"><div class="wrap">${headerJP("夜の個人画面")}<h2>空欄を1つ押してください</h2><p>役職を隠すための操作です。どれを押してもゲームに影響しません。</p><div class="player-list">${alive().filter(x=>x.id!==p.id).map((_,i)=>`<button class="player" style="min-height:54px" aria-label="空欄 ${i+1}" onclick="G.screen='nightFinish';render()"></button>`).join('')}</div></div></section>`
 }
 function currentNightPlayer(){return G.ps.find(p=>p.id===G.nightOrder[G.nightTurn])}
 function nightHandoff(){let last=G.nightTurn>=G.nightOrder.length;app.innerHTML=`<section class="screen center"><div class="wrap"><div class="role">${last?"🌙":"🔒"}</div><h2>${last?"全員の操作が終わりました":handoff(currentNightPlayer().name)}</h2><p>${last?"全員が見られる位置にスマートフォンを戻してください。":"受け取った本人が下のボタンを押してください。"}</p><button class="btn" onclick="${last?"dawn()":"G.screen='nightGate';render()"}">${last?"朝を迎える":"受け取りました"}</button></div></section>`}
 function nightGate(){let p=currentNightPlayer();app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("本人確認")}<div class="role">📱</div><h2>${bigName(p.name)}<span class="instruction">ご本人ですか？</span></h2><p>本人だけが画面を見てください。</p><button class="btn" onclick="G.privatePlayer=${p.id};G.screen='nightAction';render()">はい、私です</button></div></section>`}
 function nightAction(){
- if(G.roles[currentNightPlayer().id]==='seer'&&G.seer==null)return waitForSeer(showNightAction);
  showNightAction()
 }
-function showNightAction(){let p=currentNightPlayer(),role=G.roles[p.id],choices,body;if(role==="wolf"){choices=attackChoices(p);body=`<h2>襲撃先を選ぶ</h2><p>${attackNote()}</p><div class="player-list">${choices.map(x=>`<button class="player ${attackSelection(p)===x.id?"selected":""}" onclick="selectAttack(${x.id})">${personName(x.name)}${x.id===p.id?"（自分）":""}</button>`).join("")}</div>${confidenceBox()}${attackSelection(p)!=null?`<button class="btn" onclick="confirmWolf('nightFinish')">襲撃先を決定する</button>`:""}`}else if(role==="seer"){choices=alive().filter(x=>x.id!==p.id);body=`<h2>占う相手を選ぶ</h2><div class="player-list">${choices.map(x=>G.readings[x.id]?`<button class="player" disabled style="color:#bfc6d2">${personName(x.name)}（${G.readings[x.id]}）</button>`:`<button class="player ${G.seer===x.id?"selected":""}" onclick="G.seer=${x.id};render()">${personName(x.name)}</button>`).join("")}</div>${choices.every(x=>G.readings[x.id])?`<p>生存者は全員占い済みです。</p><button class="btn" onclick="G.screen='nightFinish';render()">確認を終える</button>`:G.seer!=null&&!G.readings[G.seer]?`<button class="btn" onclick="G.screen='nightSeerResult';render()">占う</button>`:""}`}else if(role==="knight"){choices=alive().filter(x=>(G.selfGuard||x.id!==p.id)&&(G.repeatGuard||x.id!==G.lastGuard));body=`<h2>守る相手を選ぶ</h2>${!G.repeatGuard&&G.lastGuard!=null?'<p>前夜と同じ人は守れません。</p>':''}<div class="player-list">${choices.map(x=>`<button class="player ${G.guard===x.id?"selected":""}" onclick="G.guard=${x.id};render()">${personName(x.name)}</button>`).join("")}</div>${G.guard!=null?`<button class="btn" onclick="G.screen='nightFinish';render()">護衛先を決定する</button>`:""}`}else{return dummyTurn(p,'nightFinish')}app.innerHTML=`<section class="screen ${role==="villager"?"center":""}"><div class="wrap">${headerJP("夜の個人画面")}${body}</div></section>`}
+function showNightAction(){let p=currentNightPlayer(),role=G.roles[p.id],choices,body;if(role==="wolf"){choices=attackChoices(p);body=`<h2>襲撃先を選ぶ</h2><p>${attackNote()}</p><div class="player-list">${choices.map(x=>`<button class="player ${attackSelection(p)===x.id?"selected":""}" onclick="selectAttack(${x.id})">${personName(x.name)}${x.id===p.id?"（自分）":""}</button>`).join("")}</div>${confidenceBox()}${attackSelection(p)!=null?`<button class="btn" onclick="confirmWolf('nightFinish')">襲撃先を決定する</button>`:""}`}else if(role==="seer"){choices=alive().filter(x=>x.id!==p.id);body=`<h2>占う相手を選ぶ</h2><div class="player-list">${choices.map(x=>G.readings[x.id]?`<button class="player" disabled style="color:#bfc6d2">${personName(x.name)}（${G.readings[x.id]}）</button>`:`<button class="player ${G.seer===x.id?"selected":""}" onclick="G.seer=${x.id};render()">${personName(x.name)}</button>`).join("")}</div>${choices.every(x=>G.readings[x.id])?`<p>生存者は全員占い済みです。</p><button class="btn" onclick="G.screen='nightFinish';render()">確認を終える</button>`:G.seer!=null&&!G.readings[G.seer]?`<button class="btn" onclick="G.screen='nightSeerResult';render()">占う</button>`:""}`}else if(role==="knight"){choices=alive().filter(x=>(G.selfGuard||x.id!==p.id)&&(G.repeatGuard||x.id!==G.lastGuard));body=`<h2>守る相手を選ぶ</h2>${!G.repeatGuard&&G.lastGuard!=null?'<p>前夜と同じ人は守れません。</p>':''}<div class="player-list">${choices.map(x=>`<button class="player ${G.guard===x.id?"selected":""}" onclick="G.guard=${x.id};render()">${personName(x.name)}</button>`).join("")}</div>${G.guard!=null?`<button class="btn" onclick="G.screen='nightFinish';render()">護衛先を決定する</button>`:""}`}else{return dummyTurn(p)}app.innerHTML=`<section class="screen ${role==="villager"?"center":""}"><div class="wrap">${headerJP("夜の個人画面")}${body}</div></section>`}
 function nightSeerResult(){let n=G.ps.find(p=>p.id===G.seer).name,w=G.roles[G.seer]==="wolf";G.readings[G.seer]=w?"黒":"白";app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("占い結果")}<div class="role">🔮</div><h2>${bigName(n)}</h2><div class="big ${w?"wolf":"human"}">${w?"人狼":"人狼ではない"}</div><button class="btn" onclick="G.screen='nightFinish';render()">結果を確認しました</button></div></section>`}
 function nightFinish(){app.innerHTML=`<section class="screen center"><div class="wrap"><div class="role">🔒</div><h2>画面を伏せてください</h2><p>操作内容は保存されました</p><div class="notice">この画面には役職や選択内容は表示されていません。</div><button class="btn" onclick="G.privatePlayer=null;G.nightTurn++;G.screen='nightHandoff';render()">画面を伏せました</button></div></section>`}
 function morning(){G.lastGuard=G.guard;
