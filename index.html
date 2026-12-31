@@ -600,11 +600,11 @@ function playCue(i){
 let morningVoice=null;
 function dawn(){
  const peacefulStart=!G.firstNightAttack&&['wolfMeeting','firstNightReady'].includes(G.screen);
- resolveAttack();G.screen='morning';render();
+ G.peacefulStart=peacefulStart;resolveAttack();G.screen='morning';render();
  const victim=G.nightKill!=null&&G.nightKill!==G.guard?G.ps[G.nightKill]:null;
  const news=victim?'昨夜、'+victim.name+'さんが人狼の犠牲になりました。':
   peacefulStart?'':'昨夜は誰も犠牲になりませんでした。';
- const line='朝になりました。'+news+(win()?'':'それでは、皆さんで話し合いを始めてください。');
+ const line=(peacefulStart?'最初の朝です。':'朝になりました。')+news+(win()?'':'それでは、皆さんで話し合いを始めてください。');
  function announce(){
   if(G.screen!=='morning')return;
   try{
@@ -703,7 +703,7 @@ function morning(){G.lastGuard=G.guard;
  const targets=G.nightKill==null?[]:[G.nightKill];
  const fallen=targets.filter(id=>id!==G.guard);
  for(const id of fallen)if(!G.dead.includes(id))G.dead.push(id);
- const result=win(),name=fallen.map(id=>G.ps[id].name).join('さんと');app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("朝")}<div class="role">☀️</div><h2>${name?bigName(name)+'<span class="instruction">昨夜、人狼の犠牲になりました</span>':"昨夜は誰も犠牲になりませんでした"}</h2>${targets.includes(G.guard)?`<div class="notice">騎士が襲撃先を守りました。</div>`:""}${result?`<div class="notice big">${resultTitle()}</div>`:""}${result?`<button class="btn" onclick="G.screen='end';render()">結果を見る</button>`:`<h2>みんなで話し合ってください</h2><button class="btn" style="margin-top:7vh" onclick="G.screen='vote';render();voteCue()">議論を終える</button>`}</div></section>`}
+ const result=win(),name=fallen.map(id=>G.ps[id].name).join('さんと');app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("朝")}<div class="role">☀️</div><h2>${name?bigName(name)+'<span class="instruction">昨夜、人狼の犠牲になりました</span>':G.peacefulStart?"最初の朝です":"昨夜は誰も犠牲になりませんでした"}</h2>${targets.includes(G.guard)?`<div class="notice">騎士が襲撃先を守りました。</div>`:""}${result?`<div class="notice big">${resultTitle()}</div>`:""}${result?`<button class="btn" onclick="G.screen='end';render()">結果を見る</button>`:`<h2>みんなで話し合ってください</h2><button class="btn" style="margin-top:7vh" onclick="G.screen='vote';render();voteCue()">議論を終える</button>`}</div></section>`}
 function vote(){let choices=alive();app.innerHTML=`<section class="screen"><div class="wrap">${headerJP("昼")}<h2>追放する人を選ぶ</h2><p>今日、村から追放する人を一人選んでください。</p><div class="player-list">${choices.map(p=>`<button class="player ${G.vote===p.id?"selected":""}" onclick="G.vote=${p.id};render()">${personName(p.name)}</button>`).join("")}</div>${G.vote!=null?`<button class="btn" onclick="executeVote()">この人を追放する</button>`:""}<button class="btn dark" onclick="G.vote=null;G.screen='nightIntro';render()">追放をスキップ</button></div></section>`}
 function executeVote(){
  if(G.screen!=='vote'||G.vote==null)return;
