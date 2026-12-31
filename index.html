@@ -428,8 +428,27 @@ function playCue(i){
  effects.forEach(a=>a.pause());const a=effect(i);a.muted=false;a.currentTime=0;a.play().catch(()=>{})
  }catch{}
 }
-function dawn(){resolveAttack();G.screen='morning';render();playCue(0)}
+let morningVoice=null;
+function dawn(){
+ const first=G.screen==='wolfMeeting'||G.screen==='firstNightReady';
+ resolveAttack();G.screen='morning';render();
+ try{
+  const bird=effect(0);
+  bird.onended=first&&!win()?()=>{
+   bird.onended=null;
+   if(G.screen!=='morning'||win())return;
+   try{
+    const msg=new SpeechSynthesisUtterance('朝になりました。それでは、皆さんで話し合いを始めてください。');
+    msg.lang='ja-JP';msg.rate=0.95;morningVoice=msg;
+    msg.onend=msg.onerror=()=>{if(morningVoice===msg)morningVoice=null};
+    speechSynthesis.speak(msg)
+   }catch{}
+  }:null;
+  playCue(0)
+ }catch{}
+}
 function voteCue(){
+ if(morningVoice){morningVoice=null;try{speechSynthesis.cancel()}catch{}}
  try{
  effects.forEach(a=>a.pause());
  votingVoice=new SpeechSynthesisUtterance('それでは、投票に移ります。今日、村から追放する人を一人選んでください。誰も追放しない場合は、投票をスキップしてください。');
