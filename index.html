@@ -219,7 +219,7 @@ function showRules(){
  <p>人狼同士の正体：${G.wolves===1?'対象外':G.knowPartners?'知っている':'知らない'}</p>
  <p>人狼同士の襲撃：${G.wolves===2?yn(crossAllowed()):'対象外'}</p><p>人狼の自殺：${yn(selfAllowed())}</p><p>自信の選択：${yn(G.wolves===2&&G.knowPartners)}</p>
  ${optionsJP.knight?'<p>初日の護衛：なし</p><p>自己護衛：'+yn(G.selfGuard)+' ／ 連続護衛：'+yn(G.repeatGuard)+'</p>':''}
- <p>夜は生存者全員が順番に操作します。村人と狂人は5秒後に仮の相手を選びます。結果には影響しません。占いも毎晩5秒待ってから行います。</p>
+ <p>夜は生存者全員が順番に操作します。村人と狂人は空欄を1つ選びます。結果には影響しません。仮の選択と占いは5秒待ってから行います。初日の襲撃がない場合、初日は待ち時間がありません。</p>
  <p>襲撃は一晩に1人まで。朝に結果を発表します。${optionsJP.knight?'護衛された人は死亡しません。':''}</p>
  ${G.wolves===2?'<p>互いに襲撃した場合はランダムで1人。その他の意見の違いは、'+(G.knowPartners?'「自信あり」が1人だけならその人を優先し、それ以外は':'')+'ランダムで決めます。</p>':''}
  ${optionsJP.seer?'<p>占いは同じ人に一度だけ。人狼は黒、それ以外は白です。</p>':''}
@@ -290,7 +290,7 @@ function waitForSeer(ready){
  tick()
 }
 function revealSeer(){
- if(G.seer==null)return waitForSeer(showFirstSeer);
+ if(G.firstNightAttack&&G.seer==null)return waitForSeer(showFirstSeer);
  showFirstSeer()
 }
 function showFirstSeer(){
@@ -307,14 +307,14 @@ function firstNightReady(){app.innerHTML=`<section class="screen center"><div cl
 function nightIntro(){G.nightOrder=alive().map(p=>p.id);G.nightTurn=0;G.nightKill=null;G.attackPicks={};G.draftTarget=null;G.confident=false;G.seer=null;G.guard=null;app.innerHTML=`<section class="screen center"><div class="wrap"><div class="role">🌙</div><h2>夜になりました</h2><p>今夜の順番：${alive().map(p=>esc(p.name)).join(" → ")}</p><div class="notice">役職に関係なく全員に順番が来ます。画面を伏せてから次の人に渡してください。</div><button class="btn" onclick="G.screen='nightHandoff';render()">夜の行動を始める</button></div></section>`}
 function firstDummy(){dummyTurn(G.ps[G.reveal],'revealFinish')}
 function dummyTurn(p,next){
- const until=Date.now()+5000;
- app.innerHTML=`<section class="screen"><div class="wrap">${headerJP("夜の個人画面")}<h2>仮の相手を選ぶ</h2><p>役職を隠すための操作です。誰を選んでもゲームに影響しません。</p><div id="waitNote" class="notice"></div><div class="player-list">${alive().filter(x=>x.id!==p.id).map(x=>`<button class="player" disabled>${esc(x.name)}</button>`).join('')}</div><button class="btn" disabled>選択を確定する</button></div></section>`;
+ const until=Date.now()+(next==='revealFinish'&&!G.firstNightAttack?0:5000);
+ app.innerHTML=`<section class="screen"><div class="wrap">${headerJP("夜の個人画面")}<h2>空欄を選ぶ</h2><p>役職を隠すための操作です。どれを選んでもゲームに影響しません。</p><div id="waitNote" class="notice"></div><div class="player-list">${alive().filter(x=>x.id!==p.id).map((_,i)=>`<button class="player" style="min-height:54px" aria-label="空欄 ${i+1}" disabled></button>`).join('')}</div><button class="btn" disabled>選択を確定する</button></div></section>`;
  const note=app.querySelector('#waitNote'),buttons=app.querySelectorAll('.player'),done=app.querySelector('.btn');
  function tick(){
   if(!note.isConnected)return;
   const left=Math.ceil((until-Date.now())/1000);
   if(left>0){note.textContent='選択できるまであと'+left+'秒';setTimeout(tick,200);return}
-  note.textContent='1人選んでください。';
+  note.textContent='空欄を1つ選んでください。';
   buttons.forEach(b=>{b.disabled=false;b.onclick=()=>{buttons.forEach(x=>x.classList.toggle('selected',x===b));done.disabled=false}})
  }
  done.onclick=()=>{if(!done.disabled){G.screen=next;render()}};
