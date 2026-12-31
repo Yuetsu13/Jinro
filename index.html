@@ -151,12 +151,12 @@ render();
 </script>
 <script>
 /* Japanese UI / player confirmation flow */
-G.screen="setup"; G.namesReady=false; G.firstNightAttack=true; G.knowPartners=true;
+G.screen="setup"; G.namesReady=false; G.firstNightAttack=true;G.firstBlack=true; G.knowPartners=true;
 Object.assign(G,{madman:false,selfGuard:false,repeatGuard:true,lastGuard:null});
 function optionCard(label,key){
  return `<div class="card"><b>${label}</b><div class="grid" style="margin-top:10px">${[true,false].map(v=>`<button class="choice ${G[key]===v?'active':''}" aria-pressed="${G[key]===v}" onclick="setGameOption('${key}',${v})">${v?'あり':'なし'}</button>`).join('')}</div></div>`
 }
-function setGameOption(key,value){if(!['firstNightAttack','knowPartners','madman','selfGuard','repeatGuard'].includes(key))return;G[key]=value;render()}
+function setGameOption(key,value){if(!['firstBlack','firstNightAttack','knowPartners','madman','selfGuard','repeatGuard'].includes(key))return;G[key]=value;render()}
 function pairedWolves(){return G.knowPartners&&alive().filter(x=>G.roles[x.id]==='wolf').length===2}
 function attackChoices(p){return alive().filter(x=>x.id!==p.id||pairedWolves())}
 function attackNote(){
@@ -180,12 +180,7 @@ function confirmWolf(next){
  G.draftTarget=null;G.confident=false;G.screen=next;render()
 }
 function resolveAttack(){
- const entries=Object.entries(G.attackPicks);
- // Players act in roster order. A later wolf already targeted still completes the private turn.
- if(entries.length===2&&entries[0][1].target===Number(entries[1][0])){
-  G.nightKill=entries[0][1].target;return
- }
- const all=entries.map(e=>e[1]),sure=G.knowPartners?all.filter(x=>x.confident):[];
+ const all=Object.values(G.attackPicks),sure=G.knowPartners?all.filter(x=>x.confident):[];
  const pool=sure.length?sure:all;
  G.nightKill=pool.length?pool[Math.floor(Math.random()*pool.length)].target:null
 }
@@ -205,7 +200,7 @@ function showReview(){
  d.innerHTML=`<h2 id="reviewTitle">ゲーム設定</h2>
  <p>参加者 ${G.players}人・人狼 ${G.wolves}人・村人 ${Object.values(G.roles).filter(r=>r==='villager').length}人</p>
  ${Object.keys(optionsJP).map(k=>'<p>'+roleNameJP[k]+'：'+yn(optionsJP[k])+'</p>').join('')}
- <p>初日の夜の襲撃：${yn(G.firstNightAttack)}</p>
+ ${optionsJP.seer?'<p>初日の占い：'+(G.firstBlack?'黒あり':'白確定（ランダム）')+'</p>':''}<p>初日の夜の襲撃：${yn(G.firstNightAttack)}</p>
  <p>人狼同士の正体：${G.wolves===1?'対象外':G.knowPartners?'知っている':'知らない'}</p>
  <p>自信の選択：${yn(G.wolves===2&&G.knowPartners)}</p>
  ${optionsJP.knight?'<p>初日の護衛：なし</p><p>自己護衛：'+yn(G.selfGuard)+' ／ 連続護衛：'+yn(G.repeatGuard)+'</p>':''}
@@ -243,7 +238,7 @@ function setup(){
  <div class="grid">${checkJP('人狼＋1人',G.wolves===2,'setWolves(this.checked?2:1)',G.players<5)}
  ${Object.keys(optionsJP).map(k=>checkJP(roleNameJP[k],optionsJP[k],"optionsJP."+k+"=this.checked;render()")).join('')}</div>
  <div class="notice" aria-live="polite">${G.players<4?'あと'+(4-G.players)+'人選んでください': '人狼'+G.wolves+'人・'+Object.keys(optionsJP).filter(k=>optionsJP[k]).map(k=>roleNameJP[k]+'1人・').join('')+'村人'+count+'人'}</div></div>
- <div class="card"><b>初日の夜の襲撃</b><div class="grid" style="margin-top:10px"><button class="choice ${G.firstNightAttack?'active':''}" aria-pressed="${G.firstNightAttack}" onclick="setGameOption('firstNightAttack',true)">あり</button><button class="choice ${!G.firstNightAttack?'active':''}" aria-pressed="${!G.firstNightAttack}" onclick="setGameOption('firstNightAttack',false)">なし</button></div><p class="small">初日の夜は襲撃の有無にかかわらず、騎士は護衛しません。</p></div><div class="card"><b>人狼同士の正体</b><div class="grid" style="margin-top:10px"><button class="choice ${G.knowPartners?'active':''}" aria-pressed="${G.knowPartners}" onclick="setGameOption('knowPartners',true)">知っている</button><button class="choice ${!G.knowPartners?'active':''}" aria-pressed="${!G.knowPartners}" onclick="setGameOption('knowPartners',false)">知らない</button></div><p class="small">人狼が2人のときに適用されます<br>「知らない」では各自が襲撃先を選び、異なる場合はランダムに決めます（自信の選択なし）<br>先に襲撃された人狼の選択は無効です<br>どちらの設定でも人狼同士で襲撃できます</p></div>${optionsJP.knight?optionCard('騎士の自己護衛','selfGuard')+optionCard('騎士の連続護衛（同じ人を連夜守る）','repeatGuard'):''}
+ ${optionsJP.seer?optionCard('初日の占いで黒が出る可能性（なしならランダムで白確定）','firstBlack'):''}<div class="card"><b>初日の夜の襲撃</b><div class="grid" style="margin-top:10px"><button class="choice ${G.firstNightAttack?'active':''}" aria-pressed="${G.firstNightAttack}" onclick="setGameOption('firstNightAttack',true)">あり</button><button class="choice ${!G.firstNightAttack?'active':''}" aria-pressed="${!G.firstNightAttack}" onclick="setGameOption('firstNightAttack',false)">なし</button></div><p class="small">初日の夜は襲撃の有無にかかわらず、騎士は護衛しません。</p></div><div class="card"><b>人狼同士の正体</b><div class="grid" style="margin-top:10px"><button class="choice ${G.knowPartners?'active':''}" aria-pressed="${G.knowPartners}" onclick="setGameOption('knowPartners',true)">知っている</button><button class="choice ${!G.knowPartners?'active':''}" aria-pressed="${!G.knowPartners}" onclick="setGameOption('knowPartners',false)">知らない</button></div><p class="small">人狼が2人のときに適用されます<br>「知らない」では各自が襲撃先を選び、異なる場合はランダムに決めます（自信の選択なし）<br>どちらの設定でも人狼同士で襲撃できます</p></div>${optionsJP.knight?optionCard('騎士の自己護衛','selfGuard')+optionCard('騎士の連続護衛（同じ人を連夜守る）','repeatGuard'):''}
  <button class="btn" onclick="start()" ${G.players<4?'disabled':''}>ゲームを開始する</button></div></section>`
 }
 function start(){const names=readNamesJP();if(names.length<4)return;
@@ -251,9 +246,15 @@ for(let i=names.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[names
 G.readings={};G.ps=names.map((name,i)=>({id:i,name}));let r=deckJP();G.lastGuard=null;while(r.length<G.players)r.push("villager");for(let i=r.length-1;i;i--){let j=Math.floor(Math.random()*(i+1));[r[i],r[j]]=[r[j],r[i]]}G.roles={};G.ps.forEach((p,i)=>G.roles[p.id]=r[i]);Object.assign(G,{dead:[],nightKill:null,draftTarget:null,confident:false,attackPicks:{},seer:null,guard:null,vote:null,reveal:0,nightTurn:0,nightOrder:[],privatePlayer:null});G.screen="revealIntro";render()}
 function revealIntro(){app.innerHTML=`<section class="screen center"><div class="wrap"><div class="role">🔒</div><h2>役職を確認します</h2><p>今回の順番：${G.ps.map(p=>esc(p.name)).join(" → ")}<br>最初に${esc(G.ps[0].name)}さんに渡してください。</p><div class="notice">受け取った本人が「受け取りました」を押してください。初日の行動も役職確認に続けて行います。</div><button class="btn" onclick="G.screen='revealGate';render()">受け取りました</button></div></section>`}
 function revealGate(){let p=G.ps[G.reveal];app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("本人確認")}<div class="role">📱</div><h2>${esc(p.name)}さんですか？</h2><p>本人であることを確認してから、役職を表示します。</p><button class="btn" onclick="G.privatePlayer=${p.id};G.screen='reveal';render()">はい、私です</button></div></section>`}
-function reveal(){let p=G.ps[G.reveal],role=G.roles[p.id],extra="",next={wolf:["襲撃先を選ぶ","revealWolf"],seer:["占う相手を選ぶ","revealSeer"],knight:["役職を確認しました","revealFinish"],madman:["役職を確認しました","revealFinish"],villager:["役職を確認しました","revealFinish"]}[role];if(role==="knight")extra='<div class="notice">護衛は2日目の夜からです。</div>';if(role==="madman")extra='<div class="notice">人狼陣営です。占いでは「人狼ではない」と表示され、勝敗の判定では村人と同じく人間に数えます。</div>';if(role==="wolf"&&!G.firstNightAttack){next=["役職を確認しました","revealFinish"];extra=`<div class="notice">初日の夜は襲撃しません</div>`}if(role==="wolf"&&G.wolves===2&&G.knowPartners){let partner=G.ps.find(x=>G.roles[x.id]==="wolf"&&x.id!==p.id);extra=`<div class="notice">あなたの人狼仲間：<b>${esc(partner.name)}</b></div>`}app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("役職確認")}<div class="role">🔐</div><div class="sub">${esc(p.name)}</div><h2>${roleNameJP[role]}</h2>${extra}<button class="btn" onclick="G.screen='${next[1]}';render()">${next[0]}</button></div></section>`}
+function reveal(){let p=G.ps[G.reveal],role=G.roles[p.id],extra="",next={wolf:["襲撃先を選ぶ","revealWolf"],seer:[G.firstBlack?"占う相手を選ぶ":"初日の占い結果を見る","revealSeer"],knight:["役職を確認しました","revealFinish"],madman:["役職を確認しました","revealFinish"],villager:["役職を確認しました","revealFinish"]}[role];if(role==="knight")extra='<div class="notice">護衛は2日目の夜からです。</div>';if(role==="madman")extra='<div class="notice">人狼陣営です。占いでは「人狼ではない」と表示され、勝敗の判定では村人と同じく人間に数えます。</div>';if(role==="wolf"&&!G.firstNightAttack){next=["役職を確認しました","revealFinish"];extra=`<div class="notice">初日の夜は襲撃しません</div>`}if(role==="wolf"&&G.wolves===2&&G.knowPartners){let partner=G.ps.find(x=>G.roles[x.id]==="wolf"&&x.id!==p.id);extra=`<div class="notice">あなたの人狼仲間：<b>${esc(partner.name)}</b></div>`}app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("役職確認")}<div class="role">🔐</div><div class="sub">${esc(p.name)}</div><h2>${roleNameJP[role]}</h2>${extra}<button class="btn" onclick="G.screen='${next[1]}';render()">${next[0]}</button></div></section>`}
 function revealWolf(){let p=G.ps[G.reveal],choices=attackChoices(p);app.innerHTML=`<section class="screen"><div class="wrap">${headerJP("初日の襲撃")}<h2>襲撃先を選ぶ</h2><p>${attackNote()}</p><div class="player-list">${choices.map(x=>`<button class="player ${attackSelection(p)===x.id?"selected":""}" onclick="selectAttack(${x.id})">${esc(x.name)}${x.id===p.id?"（自分）":""}</button>`).join("")}</div>${confidenceBox()}${attackSelection(p)!=null?`<button class="btn" onclick="confirmWolf('revealFinish')">この人を襲撃する</button>`:""}</div></section>`}
-function revealSeer(){let p=G.ps[G.reveal],choices=G.ps.filter(x=>x.id!==p.id);app.innerHTML=`<section class="screen"><div class="wrap">${headerJP("初日の占い")}<h2>占う相手を選ぶ</h2><div class="player-list">${choices.map(x=>`<button class="player ${G.seer===x.id?"selected":""}" onclick="G.seer=${x.id};render()">${esc(x.name)}</button>`).join("")}</div>${G.seer!=null?`<button class="btn" onclick="G.screen='revealSeerResult';render()">占う</button>`:""}</div></section>`}
+function revealSeer(){
+ if(!G.firstBlack){
+  const pool=G.ps.filter(x=>x.id!==G.ps[G.reveal].id&&G.roles[x.id]!=="wolf");
+  if(G.seer==null)G.seer=pool[Math.floor(Math.random()*pool.length)].id;
+  G.screen="revealSeerResult";return revealSeerResult()
+ }
+ let p=G.ps[G.reveal],choices=G.ps.filter(x=>x.id!==p.id);app.innerHTML=`<section class="screen"><div class="wrap">${headerJP("初日の占い")}<h2>占う相手を選ぶ</h2><div class="player-list">${choices.map(x=>`<button class="player ${G.seer===x.id?"selected":""}" onclick="G.seer=${x.id};render()">${esc(x.name)}</button>`).join("")}</div>${G.seer!=null?`<button class="btn" onclick="G.screen='revealSeerResult';render()">占う</button>`:""}</div></section>`}
 function revealSeerResult(){let n=G.ps.find(p=>p.id===G.seer).name,w=G.roles[G.seer]==="wolf";G.readings[G.seer]=w?"黒":"白";app.innerHTML=`<section class="screen center"><div class="wrap">${headerJP("占い結果")}<div class="role">🔮</div><h2>${esc(n)}</h2><div class="big ${w?"wolf":"human"}">${w?"人狼":"人狼ではない"}</div><button class="btn" onclick="G.screen='revealFinish';render()">結果を確認しました</button></div></section>`}
 function revealFinish(){let last=G.reveal>=G.ps.length-1;app.innerHTML=`<section class="screen center"><div class="wrap"><div class="role">🔒</div><h2>画面を伏せてください</h2><p>${last?"全員が見られる位置に戻してから、次へ進んでください。":esc(G.ps[G.reveal+1].name)+"さんにスマートフォンを渡してください。"}</p><div class="notice">この画面には役職や選択内容は表示されていません。</div><button class="btn" onclick="nextReveal()">${last?"全員の確認を終える":"受け取りました"}</button></div></section>`}
 function nextReveal(){G.privatePlayer=null;G.reveal++;G.screen=G.reveal>=G.ps.length?"firstNightReady":"revealGate";render()}
