@@ -56,7 +56,10 @@ label.choice .person{font-size:clamp(18px,5.4vw,24px)}
 .focusName small{font-size:.5em;letter-spacing:0}
 .instruction{display:block;color:#fff;font-size:clamp(22px,6vw,28px);font-weight:800;line-height:1.45}
 @media(max-width:360px){.screen{padding-inline:12px}.card{padding:12px}label.choice:has(.person){padding-inline:4px!important}}
-.scoreline{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.scoreline{display:grid;grid-template-columns:1fr 44px minmax(52px,auto) 44px;align-items:center;gap:4px}
+.scoreline b{text-align:center;font-size:16px}
+.scoreline button{background:#343a48;color:white;border:1px solid #697182;border-radius:12px;height:44px;font-size:24px;touch-action:manipulation}
+.scoreline button:active{background:#596480}
 #leave{position:fixed;bottom:calc(10px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);font-size:14px;background:#242933;color:#ffb4b4;border:1px solid #59606d;border-radius:24px;padding:9px 12px;white-space:nowrap}
 @media(max-width:390px){#leave,#observer,#rules{font-size:12px;padding:10px 6px}#rules{left:4px}#observer{right:4px}}
 </style>
@@ -265,7 +268,7 @@ function storeGame(){
  try{
   localStorage.setItem(saveKey,JSON.stringify({totals,prefs,participants:[...attending],options:optionsJP,game}));
  }catch(e){
-  if(!game)try{localStorage.removeItem(saveKey)}catch{}
+
   if(!storageFailed){storageFailed=true;alert('この端末に保存できません。ページを閉じると進行状況が失われます。')}
  }
 }
@@ -304,12 +307,30 @@ const attending=new Set();
 G.scoring=true;
 const totals=Object.fromEntries(roster.map(n=>[n,0]));
 const signed=n=>n>0?'+'+n:String(n);
+function adjustScore(i,delta){
+ const name=roster[i];
+ totals[name]+=delta;
+ document.getElementById('points'+i).textContent=signed(totals[name])+' pt';
+ storeGame()
+}
+function resetScores(){
+ if(!confirm('全員の累計ポイントを0点に戻しますか？ この操作は取り消せません。'))return;
+ roster.forEach((n,i)=>{
+  totals[n]=0;
+  document.getElementById('points'+i).textContent='0 pt'
+ });
+ storeGame()
+}
 function scoreBoard(){
  const dialog=document.getElementById('review'),d=document.getElementById('reviewBody');
  d.innerHTML=`<h2 id="reviewTitle">採点・累計ポイント</h2>
  ${checkJP('採点する',G.scoring,'G.scoring=this.checked;storeGame()')}
  <p>人狼陣営　勝ち +2 ／ 負け −1</p><p>村人陣営　勝ち +1 ／ 負け −2</p>
- <div class="card">${roster.map(n=>'<p class="scoreline">'+personName(n)+'<b>'+signed(totals[n])+' pt</b></p>').join('')}</div>
+ <div class="card">${roster.map((n,i)=>`<p class="scoreline">${personName(n)}
+ <button aria-label="${n}さんを1点減点" onclick="adjustScore(${i},-1)">−</button>
+ <b id="points${i}" aria-live="polite">${signed(totals[n])} pt</b>
+ <button aria-label="${n}さんに1点加点" onclick="adjustScore(${i},1)">＋</button></p>`).join('')}</div>
+ <button class="btn dark" onclick="resetScores()">全員の点数をリセット</button>
  <button class="btn" onclick="closeReview(event);render()">閉じる</button>`;
  dialog.onclose=()=>{if(!dialog.open){d.replaceChildren();if(G.screen==='setup')render()}};dialog.showModal();d.scrollTop=0
 }
